@@ -194,7 +194,7 @@ function setSteps(n, running){
 function stageFromLog(lines){
   const t=(lines||[]).slice(-40).join(' ');
   if(/muxing/i.test(t)) return 4;
-  if(/Rendered \d+\//i.test(t)) return 4;
+  if(/Rendered \\d+\\//i.test(t)) return 4;
   if(/rendering video/i.test(t)) return 4;
   if(/transcript saved|props ->/i.test(t)) return 3;
   if(/audio|ffmpeg/i.test(t)) return 1;
