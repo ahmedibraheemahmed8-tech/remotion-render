@@ -71,9 +71,9 @@ p.sub{color:var(--dim);margin:0 0 18px;line-height:1.7;font-size:15px}
 .card{background:linear-gradient(180deg,#131c2e,#111927);border:1px solid var(--line);border-radius:20px;padding:18px;margin-bottom:16px;box-shadow:0 10px 30px -18px #000;animation:rise .5s ease both}
 .card.outcard{animation:rise .45s cubic-bezier(.2,.9,.25,1) both}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.steps{display:flex;gap:8px;margin:4px 0 16px;overflow-x:auto;scrollbar-width:none}
-.steps::-webkit-scrollbar{display:none}
-.step{flex:1 0 auto;display:flex;align-items:center;gap:6px;padding:8px 11px;border-radius:999px;border:1px solid var(--line);background:#0e1626;color:var(--dim);font-size:12.5px;white-space:nowrap;transition:all .35s ease}
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 16px}
+@media (max-width:420px){.step{padding:7px 9px;font-size:12px}}
+.step{flex:0 1 auto;display:flex;align-items:center;gap:6px;padding:8px 11px;border-radius:999px;border:1px solid var(--line);background:#0e1626;color:var(--dim);font-size:12.5px;white-space:nowrap;transition:all .35s ease}
 .step b{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font-size:10px;background:#1b2740;color:var(--dim);transition:all .35s ease}
 .step.on{color:var(--txt);border-color:#3a5378;background:#16213a}
 .step.on b{background:var(--gold);color:#101826}
