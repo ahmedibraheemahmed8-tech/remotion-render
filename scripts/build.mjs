@@ -127,10 +127,19 @@ const main = async () => {
     plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
     log('reusing plan');
   } else {
-    const res = await makePlan({words: transcript.words, duration: transcript.duration, model: planModel});
-    plan = {model: res.model, plan: res.plan, usage: res.usage};
-    fs.writeFileSync(planFile, JSON.stringify(plan, null, 2));
-    log(`plan saved (${res.mode})`);
+    try {
+      const res = await makePlan({words: transcript.words, duration: transcript.duration, model: planModel});
+      plan = {model: res.model, plan: res.plan, usage: res.usage};
+      fs.writeFileSync(planFile, JSON.stringify(plan, null, 2));
+      log(`plan saved (${res.mode})`);
+    } catch (e) {
+      // no key, no credit, or every model down: never fail the build, fall back to the
+      // local heuristic plan (still with library drawings) and say so out loud
+      log(`smart plan failed (${String(e.message).slice(0, 160)}) -> heuristic plan with library drawings`);
+      const hp = heuristicPlan(transcript.words, transcript.duration);
+      plan = {model: 'heuristic-fallback', plan: hp};
+      fs.writeFileSync(planFile, JSON.stringify(plan, null, 2));
+    }
   }
 
   const props = {
