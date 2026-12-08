@@ -34,6 +34,22 @@ const updateProgress = () => {
   state.progress = Math.min(99, Math.round(pct));
 };
 
+// Optional shared key in the link (?k=...): sets a long-lived cookie so the clean URL keeps
+// working on the owner's phone, and keeps a stranger who finds the port from using the box.
+const KEY = process.env.MONTAGE_KEY || '';
+const COOKIE = 'montage_key';
+
+const hasKey = (req, url) => {
+  if (!KEY) return true;
+  if (url.searchParams.get('k') === KEY) return true;
+  return (req.headers.cookie || '').split(';').some((c) => c.trim() === `${COOKIE}=${KEY}`);
+};
+
+const locked = (res) => send(res, 401, 'text/html; charset=utf-8',
+  '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+  '<body style="background:#0b1220;color:#e8eefc;font-family:system-ui;padding:40px;text-align:center">' +
+  '<h2>اللينك ناقص</h2><p style="color:#9db0d0">افتح اللينك كامل بالكود اللي اتبعتلك.</p></body></html>');
+
 const html = () => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>أداة المونتاج</title>
 <style>
@@ -129,6 +145,27 @@ const send = (res, code, type, body, extra = {}) => {
   res.end(body);
 };
 
+// Nothing of the user's stays behind: once the result has been downloaded (or the run has sat
+// finished for WIPE_AFTER_MS) the upload, the extracted audio, the project and the render are gone.
+const WIPE_AFTER_MS = 45 * 60 * 1000;
+let wipeTimer = null;
+const wipeRun = () => {
+  clearTimeout(wipeTimer); wipeTimer = null;
+  const slug = state.slug;
+  if (!slug) return;
+  const targets = [path.join(ROOT, 'projects', slug), path.join(ROOT, 'public', 'projects', slug), path.join(ROOT, 'out', `${slug}.mp4`)];
+  for (const t of targets) { try { fs.rmSync(t, {recursive: true, force: true}); } catch (e) {} }
+  try {
+    for (const f of fs.readdirSync(UPLOADS)) if (f.startsWith(slug)) fs.rmSync(path.join(UPLOADS, f), {force: true});
+  } catch (e) {}
+  state = {phase: 'idle', slug: null, log: [], progress: 0, startedAt: null, endedAt: null, outFile: null};
+  console.log('wiped run ' + slug);
+};
+const scheduleWipe = (ms) => {
+  clearTimeout(wipeTimer);
+  wipeTimer = setTimeout(wipeRun, ms);
+};
+
 const startJob = (inputPath, slug) => {
   state = {phase: 'running', slug, log: [], progress: 4, startedAt: Date.now(), endedAt: null, outFile: null};
   const args = ['scripts/build.mjs', '--input', inputPath, '--slug', slug];
@@ -148,6 +185,7 @@ const startJob = (inputPath, slug) => {
       state.phase = 'done';
       state.outFile = path.join(ROOT, 'out', `${slug}.mp4`);
       state.log.push('تم: out/' + slug + '.mp4');
+      scheduleWipe(WIPE_AFTER_MS);
     } else {
       state.phase = 'failed';
       state.log.push('فشل بكود ' + code);
@@ -178,7 +216,9 @@ const serveVideo = (req, res, asAttachment) => {
   }
   res.writeHead(200, {...headers, 'Content-Length': size});
   if (req.method === 'HEAD') return res.end();
-  return fs.createReadStream(state.outFile).pipe(res);
+  const stream = fs.createReadStream(state.outFile);
+  if (asAttachment) res.on('finish', () => scheduleWipe(2 * 60 * 1000));
+  return stream.pipe(res);
 };
 
 // Opening the page starts from an empty slate: a finished or failed run is forgotten so nobody
@@ -191,6 +231,12 @@ const forgetFinishedRun = () => {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname !== '/health' && !hasKey(req, url)) return locked(res);
+  if (req.method === 'GET' && url.pathname === '/' && url.searchParams.get('k') === KEY && KEY) {
+    // remember the key so the short link keeps working
+    res.writeHead(302, {'Set-Cookie': `${COOKIE}=${KEY}; Path=/; Max-Age=2592000; SameSite=Lax`, Location: '/'});
+    return res.end();
+  }
   if (req.method === 'GET' && url.pathname === '/') {
     forgetFinishedRun();
     return send(res, 200, 'text/html; charset=utf-8', html());
