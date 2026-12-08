@@ -4,6 +4,7 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {ensureDir, extractAudio, probeDuration, audioFingerprint, audioPcmFingerprint} from './lib/audio.mjs';
 import {transcribeFile, DEFAULT_STT_MODEL, DEFAULT_STT_PROVIDER} from './transcribe.mjs';
+import {alignWords} from './lib/align.mjs';
 import {makePlan, heuristicPlan, DEFAULT_PLAN_MODEL} from './plan.mjs';
 
 const args = process.argv.slice(2);
@@ -18,6 +19,11 @@ const slug = flag('slug') || (input ? path.basename(input).replace(/\.[^.]+$/, '
 const sttModel = flag('stt-model', DEFAULT_STT_MODEL);
 const sttProvider = flag('stt-provider', DEFAULT_STT_PROVIDER);
 const planModel = flag('plan-model', DEFAULT_PLAN_MODEL);
+const textFile = flag('text-file');
+/** optional: the speaker's own script (a poem, a transcript he wrote). When present it is
+ *  the authoritative on-screen copy and the ASR text is used for timing only. */
+const knownText =
+  typeof textFile === 'string' && textFile && fs.existsSync(textFile) ? fs.readFileSync(textFile, 'utf8').trim() : '';
 const projectDir = path.resolve('projects', slug);
 const publicDir = path.resolve('public/projects', slug);
 const outFile = path.resolve(flag('out') || path.join('out', `${slug}.mp4`));
@@ -128,7 +134,14 @@ const main = async () => {
     log('reusing plan');
   } else {
     try {
-      const res = await makePlan({words: transcript.words, duration: transcript.duration, model: planModel});
+      log(knownText ? 'on-screen text: the supplied script' : 'on-screen text: corrected from the transcript');
+      const res = await makePlan({
+        words: transcript.words,
+        duration: transcript.duration,
+        model: planModel,
+        knownText,
+        polish: !has('no-polish'),
+      });
       plan = {model: res.model, plan: res.plan, usage: res.usage};
       fs.writeFileSync(planFile, JSON.stringify(plan, null, 2));
       log(`plan saved (${res.mode})`);
@@ -142,10 +155,14 @@ const main = async () => {
     }
   }
 
+  // a supplied script also drives the word-by-word caption: same span, his own words
+  const screenWords = knownText ? alignWords(transcript.words, knownText) : transcript.words;
+  if (knownText) log(`caption words from the script: ${screenWords.length}`);
+
   const props = {
     audio: audioName,
     duration: audioInfo.duration,
-    words: transcript.words,
+    words: screenWords,
     plan: plan.plan,
     scenes: plan.plan?.scenes,
     meta: {
@@ -156,6 +173,8 @@ const main = async () => {
       audioFingerprint: await audioFingerprint(audioFile),
       sttModel: transcript.model,
       planModel: plan.model,
+      knownText: Boolean(knownText),
+      polished: plan.polished ?? null,
     },
   };
   fs.writeFileSync(propsFile, JSON.stringify(props, null, 2));

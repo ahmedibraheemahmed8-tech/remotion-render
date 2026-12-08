@@ -146,6 +146,12 @@ video{width:100%;border-radius:16px;margin-top:14px;background:#000;animation:ri
     <span class="drop-t" id="dname">اسحب الفيديو هنا أو اضغط للاختيار</span>
     <span class="drop-s">MP4 · MOV · صوت — من موبايلك أو الكمبيوتر</span>
   </label>
+  <label class="drop" id="drop2" style="margin-top:14px">
+    <input type="file" id="f2" accept=".txt,text/plain">
+    <span class="drop-ico">✎</span>
+    <span class="drop-t" id="dname2">نص الفيديو (اختياري) — ملف txt بالكلام المكتوب</span>
+    <span class="drop-s">لو الكلام مكتوب عندك (قصيدة/سكريبت): النص اللي على الشاشة هيبقى هو بالحرف، والتفريغ بيتستخدم للتوقيت بس</span>
+  </label>
   <button id="go" onclick="start()">ابدأ المعالجة والرندر</button>
   <div class="bar idle" id="barwrap"><i id="fill"></i></div>
   <div class="pct"><span id="pnum">0%</span><span id="phint">المدة المتوقعة: فيديو دقيقة ≈ 3-5 دقايق</span></div>
@@ -166,13 +172,19 @@ const st=document.getElementById('st'),log=document.getElementById('log'),out=do
       pnum=document.getElementById('pnum'),phint=document.getElementById('phint'),hint=document.getElementById('hint'),
       barwrap=document.getElementById('barwrap'),steps=[].slice.call(document.querySelectorAll('.step')),
       drop=document.getElementById('drop'),dname=document.getElementById('dname'),fileInput=document.getElementById('f'),
-      sticky=document.getElementById('sticky'),sdl=document.getElementById('sdl'),sopen=document.getElementById('sopen');
+      sticky=document.getElementById('sticky'),sdl=document.getElementById('sdl'),sopen=document.getElementById('sopen'),
+      drop2=document.getElementById('drop2'),dname2=document.getElementById('dname2'),fileInput2=document.getElementById('f2');
 let timer=null, lastSlug=null, startedHere=false, curStep=-1;
 
 fileInput.addEventListener('change',function(){
   const f=fileInput.files[0];
   if(f){ dname.textContent=f.name+' · '+(f.size/1048576).toFixed(1)+' ميجا'; drop.classList.add('has'); }
   else { dname.textContent='اسحب الفيديو هنا أو اضغط للاختيار'; drop.classList.remove('has'); }
+});
+fileInput2.addEventListener('change',function(){
+  const f=fileInput2.files[0];
+  if(f){ dname2.textContent=f.name+' · '+(f.size/1024).toFixed(0)+' كيلو'; drop2.classList.add('has'); }
+  else { dname2.textContent='نص الفيديو (اختياري) — ملف txt بالكلام المكتوب'; drop2.classList.remove('has'); }
 });
 ['dragenter','dragover'].forEach(function(ev){ drop.addEventListener(ev,function(e){ e.preventDefault(); drop.classList.add('over'); }); });
 ['dragleave','dragend'].forEach(function(ev){ drop.addEventListener(ev,function(){ drop.classList.remove('over'); }); });
@@ -241,9 +253,12 @@ async function poll(){ try{ const r=await fetch('/status',{cache:'no-store'}); c
 async function start(){
   const f=fileInput.files[0];
   if(!f){ alert('اختار فيديو الأول'); return; }
+  const f2=fileInput2.files[0];
   go.disabled=true; out.innerHTML=''; lastSlug=null; outcard.hidden=true; startedHere=true; showSticky(false);
   st.textContent='بترفع…'; setProgress(2); phint.textContent='بترفع الملف…'; setSteps(0,true);
-  try{ await fetch('/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f}); }catch(e){}
+  let scriptParam='';
+  if(f2){ try{ const r=await fetch('/script?name='+encodeURIComponent(f2.name),{method:'POST',body:f2}); const j=await r.json(); if(j&&j.file) scriptParam='&script='+encodeURIComponent(j.file); }catch(e){} }
+  try{ await fetch('/upload?name='+encodeURIComponent(f.name)+scriptParam,{method:'POST',body:f}); }catch(e){}
   if(!timer) timer=setInterval(poll,2000);
   poll();
 }
@@ -273,6 +288,7 @@ const wipeRun = (slug) => {
   try {
     for (const f of fs.readdirSync(UPLOADS)) if (f.startsWith(slug)) fs.rmSync(path.join(UPLOADS, f), {force: true});
   } catch (e) {}
+  if (state.slug === slug && state.scriptFile) { try { fs.rmSync(state.scriptFile, {force: true}); } catch (e) {} }
   if (state.slug === slug) state = {phase: 'idle', slug: null, log: [], progress: 0, startedAt: null, endedAt: null, outFile: null};
   console.log('wiped run ' + slug);
 };
@@ -281,9 +297,10 @@ const scheduleWipe = (ms, slug) => {
   wipeTimer = setTimeout(() => wipeRun(slug), ms);
 };
 
-const startJob = (inputPath, slug) => {
-  state = {phase: 'running', slug, log: [], progress: 4, startedAt: Date.now(), endedAt: null, outFile: null};
+const startJob = (inputPath, slug, scriptPath) => {
+  state = {phase: 'running', slug, log: [], progress: 4, startedAt: Date.now(), endedAt: null, outFile: null, scriptFile: scriptPath || null};
   const args = ['scripts/build.mjs', '--input', inputPath, '--slug', slug];
+  if (scriptPath && fs.existsSync(scriptPath)) args.push('--text-file', scriptPath);
   if (!process.env.OPENROUTER_API_KEY) args.push('--heuristic');
   const p = spawn('node', args, {cwd: ROOT, env: process.env});
   const push = (d) => {
@@ -360,17 +377,29 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && url.pathname === '/status') return send(res, 200, 'application/json', JSON.stringify(state));
   if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/video') return serveVideo(req, res, false);
   if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/download') return serveVideo(req, res, true);
+  if (req.method === 'POST' && url.pathname === '/script') {
+    if (state.phase === 'running') return send(res, 409, 'application/json', JSON.stringify({error: 'شغل شغال بالفعل'}));
+    const id = 'script-' + Date.now().toString(36);
+    const dest = path.join(UPLOADS, id + '.txt');
+    const ws = fs.createWriteStream(dest);
+    req.pipe(ws);
+    ws.on('finish', () => send(res, 200, 'application/json', JSON.stringify({ok: true, file: id + '.txt'})));
+    ws.on('error', (e) => send(res, 500, 'application/json', JSON.stringify({error: e.message})));
+    return;
+  }
   if (req.method === 'POST' && url.pathname === '/upload') {
     if (state.phase === 'running') return send(res, 409, 'application/json', JSON.stringify({error: 'شغل شغال بالفعل'}));
     const raw = (url.searchParams.get('name') || 'input.mp4').replace(/[^\w.\-]/g, '_');
     const ext = path.extname(raw) || '.mp4';
     const slug = 'v' + Date.now().toString(36);
     const dest = path.join(UPLOADS, slug + ext);
+    const scriptName = (url.searchParams.get('script') || '').replace(/[^\w.\-]/g, '_');
+    const scriptPath = scriptName ? path.join(UPLOADS, scriptName) : null;
     const ws = fs.createWriteStream(dest);
     req.pipe(ws);
     ws.on('finish', () => {
       send(res, 200, 'application/json', JSON.stringify({ok: true, slug, file: path.basename(dest)}));
-      startJob(dest, slug);
+      startJob(dest, slug, scriptPath);
     });
     ws.on('error', (e) => send(res, 500, 'application/json', JSON.stringify({error: e.message})));
     return;

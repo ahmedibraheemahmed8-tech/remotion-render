@@ -51,7 +51,7 @@ export const transcribeFile = async ({
     };
   }
   if (provider === 'local') {
-    const local = await transcribeLocal({audioFile, model: process.env.WHISPER_MODEL || 'small', language, log});
+    const local = await transcribeLocal({audioFile, model: process.env.WHISPER_MODEL || 'medium', language, log});
     return {...local, provider: 'local'};
   }
   const {duration} = await probeDuration(audioFile);

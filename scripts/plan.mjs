@@ -171,7 +171,25 @@ const SCHEMA = {
           },
           start: {type: 'number'},
           end: {type: 'number'},
-          data: {type: 'object', properties: {icon: {type: 'string'}, illustration: {type: 'string'}}},
+          data: {
+            type: 'object',
+            additionalProperties: true,
+            properties: {
+              icon: {type: 'string'},
+              illustration: {type: 'string'},
+              text: {type: 'string'},
+              title: {type: 'string'},
+              source: {type: 'string'},
+              highlight: {type: 'string'},
+              cta: {type: 'string'},
+              grade: {type: 'string'},
+              size: {type: 'string'},
+              value: {type: 'number'},
+              items: {type: 'array', items: {type: 'string'}},
+              narrators: {type: 'array', items: {type: 'string'}},
+              avatars: {type: 'array', items: {type: 'string'}},
+            },
+          },
         },
         required: ['type', 'start', 'end', 'data'],
       },
@@ -198,12 +216,13 @@ CONCEPT_LIST_PLACEHOLDER
 
 Rules:
 - 4 to 8 scenes, in order, covering 0 to the audio duration with no gaps. Cut on real pauses in the transcript.
+- The transcript is automatic speech recognition: it breaks words, drops letters and mangles poetry. Write every on-screen string (data.text, data.items, data.title, data.highlight) in clean, correct Arabic, repairing the ASR errors from context. Never change what the speaker meant, never add a word he did not say, and keep his dialect. The transcript is only a timing guide.
 - All on-screen copy is Arabic taken from what is actually said. Never invent a hadith, a grade, a narrator, a year, a number or a source. If the speaker does not give the source or the grade, leave that field empty ("" or []).
 - Religious content: hadith → quote + isnad + grading; seerah/history → timeline; recitation → quote with source; explanation → bullets/counter; ending → cta. Do not force scenes that the content does not support.
 - Keep strings phone-screen short: hook <= 8 words, quote <= 30 words, bullets <= 9 words each, labels <= 5 words.
 Return JSON only.`;
 
-export const buildPlanPrompt = ({words, duration}) => {
+export const buildPlanPrompt = ({words, duration, knownText = ''}) => {
   const lines = [];
   let line = [];
   for (const w of words) {
@@ -214,9 +233,12 @@ export const buildPlanPrompt = ({words, duration}) => {
     }
   }
   if (line.length) lines.push(line.join(' '));
+  const known = knownText
+    ? `\n\nThe speaker's own text, authoritative (use it verbatim for the on-screen copy, split it across the scenes in order):\n${knownText}\n`
+    : '';
   return `Audio duration: ${duration.toFixed(2)} seconds.
 Word-level transcript (start-end:word):
-${lines.join('\n')}
+${lines.join('\n')}${known}
 
 Return the JSON scene plan now.`;
 };
@@ -313,7 +335,90 @@ export const sanitizeScenes = (json) => {
   return json;
 };
 
-export const makePlan = async ({words, duration, model = DEFAULT_PLAN_MODEL}) => {
+/** Whisper writes what it hears, not what was said: poetry comes out mangled. A second
+ *  pass rewrites every scene's on-screen copy into clean Arabic, from context, without
+ *  changing the meaning. Timing still comes from the raw transcript. */
+const POLISH_SCHEMA = {
+  type: 'object',
+  properties: {
+    scenes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          i: {type: 'number'},
+          text: {type: 'string'},
+          title: {type: 'string'},
+          items: {type: 'array', items: {type: 'string'}},
+        },
+        required: ['i'],
+      },
+    },
+  },
+  required: ['scenes'],
+};
+
+export const polishPlan = async ({plan, words = [], model = DEFAULT_PLAN_MODEL, knownText = ''}) => {
+  const scenes = plan?.scenes || [];
+  if (!scenes.length) return 0;
+  const windows = scenes.map((s, i) => ({
+    i,
+    type: s.type,
+    seconds: `${Number(s.start).toFixed(1)}-${Number(s.end).toFixed(1)}`,
+    transcript: (words || [])
+      .filter((w) => w.e > s.start - 0.2 && w.s < s.end + 0.2)
+      .map((w) => w.w)
+      .join(' '),
+    current: String(s.data?.text || ''),
+  }));
+  const system = [
+    'أنت محرر عربي خبير في نصوص الفيديو الدينية والشعرية.',
+    'هتاخد تفريغ آلي (ASR) لمشاهد فيديو، ومطلوب منك تكتب النص اللي هيظهر على الشاشة لكل مشهد بعربي سليم.',
+    'قواعد صارمة:',
+    '1) صلّح أخطاء التفريغ من السياق (كلمات مكسورة، حروف ناقصة، كلمات متلخبطة) من غير ما تغيّر المعنى ولا تضيف كلام المتكلم ما قالوش.',
+    '2) حافظ على لهجته وعلى أي آية أو حديث أو بيت شعر زي ما هو بالضبط.',
+    '3) لكل مشهد رجّع i بتاعه ونص قصير يقرأ في ثانيتين (أقل من 12 كلمة).',
+    '4) لو المشهد نوعه bullets رجّع items (٢-٣ نقاط قصيرة)، وغير كده رجّع text.',
+    '5) متكتبش أي تعليق ولا شرح، JSON بس.',
+  ].join('\n');
+  const known = knownText
+    ? `\n\nالنص الأصلي المعتمد من صاحب المحتوى (التزم بيه حرفيًا ووزّعه على المشاهد بالترتيب):\n${knownText}\n`
+    : '';
+  const user = `المشاهد (transcript = التفريغ الخام، current = اللي اتكتب حاليًا):\n${JSON.stringify(windows, null, 1)}${known}\nرجّع JSON بالشكل: {"scenes":[{"i":0,"text":"..."}]}`;
+  const {json} = await chatJSON({model, system, user, schema: POLISH_SCHEMA});
+  return applyPolish(plan, json?.scenes);
+};
+
+/** merge the corrected copy back into the plan (pure, so it can be tested) */
+export const applyPolish = (plan, rows) => {
+  const scenes = plan?.scenes || [];
+  const out = Array.isArray(rows) ? rows : [];
+  let fixed = 0;
+  for (const row of out) {
+    const i = Number(row?.i);
+    if (!Number.isInteger(i) || i < 0 || i >= scenes.length) continue;
+    const d = (scenes[i].data = scenes[i].data && typeof scenes[i].data === 'object' ? scenes[i].data : {});
+    const text = typeof row.text === 'string' ? row.text.trim() : '';
+    const items = Array.isArray(row.items) ? row.items.map((x) => String(x).trim()).filter(Boolean) : [];
+    const title = typeof row.title === 'string' ? row.title.trim() : '';
+    let touched = false;
+    if (items.length) {
+      d.items = items;
+      touched = true;
+    } else if (text) {
+      d.text = text;
+      touched = true;
+    }
+    if (title) {
+      d.title = title;
+      touched = true;
+    }
+    if (touched) fixed++;
+  }
+  return fixed;
+};
+
+export const makePlan = async ({words, duration, model = DEFAULT_PLAN_MODEL, knownText = '', polish = true}) => {
   const chain = [model, ...FREE_FALLBACKS.filter((m) => m !== model)];
   let lastErr;
   for (const m of chain) {
@@ -321,7 +426,7 @@ export const makePlan = async ({words, duration, model = DEFAULT_PLAN_MODEL}) =>
       const {json, usage, mode} = await chatJSON({
         model: m,
         system: LIBRARY_WITH_CONCEPTS(),
-        user: buildPlanPrompt({words, duration}),
+        user: buildPlanPrompt({words, duration, knownText}),
         schema: SCHEMA,
       });
       if (!json || !json.scenes) throw new Error('plan missing scenes');
@@ -329,10 +434,19 @@ export const makePlan = async ({words, duration, model = DEFAULT_PLAN_MODEL}) =>
       if (!json.scenes.length) throw new Error('plan scenes malformed: no scene objects in the response');
       const text = (words || []).map((w) => w.w).join(' ');
       const notes = guardSources(json, text);
+      let polished = 0;
+      if (polish) {
+        try {
+          polished = await polishPlan({plan: json, words, model: m, knownText});
+          console.error(`[plan] text corrected: ${polished}/${json.scenes.length} scenes`);
+        } catch (e) {
+          console.error(`[plan] text correction failed (keeping the raw transcript): ${String(e.message).slice(0, 140)}`);
+        }
+      }
       const withIcons = assignIcons(json, text);
       console.error(`[plan] icons assigned: ${withIcons}`);
       for (const n of notes) console.error(`[plan] guard: ${n}`);
-      return {plan: json, usage, mode, model: m, guard: notes};
+      return {plan: json, usage, mode, model: m, guard: notes, polished};
     } catch (e) {
       lastErr = e;
       console.error(`[plan] ${m} failed: ${e.message.slice(0, 200)}`);

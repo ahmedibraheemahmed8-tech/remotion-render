@@ -67,3 +67,18 @@ is the paid upgrade for better Arabic reasoning and speed.
 - الترخيص والنسبة في `src/library/CREDITS.md`.
 
 كل حاجة offline: مفيش أي طلب إنترنت وقت الرندر.
+
+## Build options
+
+```
+node scripts/build.mjs --input clip.mp4 [--slug name] [--no-render]
+```
+
+- `--text-file script.txt` — the speaker's own text (a poem, a transcript he wrote).
+  When present it is the authoritative on-screen copy: the plan is built from it, the
+  caption words are taken from it (spread over the same timings), and the ASR text is
+  only used for timing.
+- `--no-polish` — skip the text-correction pass that rewrites the ASR transcript into
+  clean Arabic for the on-screen copy.
+- `--stt-model` / `--stt-provider` — default `openai/whisper-large-v3` on Groq.
+- `--plan-model` — default `nvidia/nemotron-3-ultra-550b-a55b:free`.

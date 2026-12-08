@@ -4,7 +4,7 @@ import os from 'node:os';
 import {run, ensureDir} from './audio.mjs';
 
 /** Offline transcription with faster-whisper (free, word-level timestamps). */
-export const transcribeLocal = async ({audioFile, model = process.env.WHISPER_MODEL || 'small', language = 'ar', log = () => {}}) => {
+export const transcribeLocal = async ({audioFile, model = process.env.WHISPER_MODEL || 'medium', language = 'ar', log = () => {}}) => {
   const dir = ensureDir(path.join(os.tmpdir(), `whisper-${Date.now()}`));
   const out = path.join(dir, 'transcript.json');
   const script = path.resolve('scripts/lib/whisper_transcribe.py');
