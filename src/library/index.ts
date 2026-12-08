@@ -100,8 +100,8 @@ export const conceptIcon = (text: string, exclude: string[] = []): string | null
 export const pickIcon = (text: string, exclude: string[] = []): string | null => {
   const t = norm(text);
   if (!t.trim()) return null;
-  // a repeated concept beats a wrong one: repeats are allowed for the hand-written map
-  const concept = conceptIcon(text);
+  // the same concept must not land on two scenes: the hand-written map respects `exclude`
+  const concept = conceptIcon(text, exclude);
   if (concept) return concept;
   let best: {id: string; score: number} | null = null;
   for (const icon of INDEX) {
@@ -113,6 +113,37 @@ export const pickIcon = (text: string, exclude: string[] = []): string | null =>
     }
   }
   return best ? best.id : null;
+};
+
+/** Another drawing for the same meaning. Used when the sentence's best icon is already
+ *  on screen: first another icon with the same Arabic label, then any unused icon. */
+/** drawn shapes are not in the library index, so they carry a small family of
+ *  library icons that mean the same thing. */
+const SHAPE_FAMILY: Record<string, string[]> = {
+  mushaf: ['gi-open-book', 'gi-book-cover', 'lu-book-open', 'gi-black-book'],
+  memorial: ['gi-hourglass', 'lu-hourglass', 'gi-empty-hourglass'],
+  clock: ['lu-clock', 'gi-hourglass', 'lu-hourglass'],
+  drop: ['gi-water', 'lu-glass-water', 'gi-holy-water'],
+  mosquito: ['gi-bat-wing', 'gi-curly-wing', 'gi-plane-wing'],
+  chain: ['gi-breaking-chain', 'gi-rope-coil'],
+  lantern: ['gi-lantern', 'gi-old-lantern', 'gi-candle-light'],
+  wing: ['gi-angel-wings', 'gi-curly-wing', 'gi-plane-wing'],
+};
+
+export const alternateIcon = (id: string, exclude: string[] = []): string | null => {
+  const family = SHAPE_FAMILY[id];
+  if (family) {
+    const free = family.find((f) => BY_ID[f] && !exclude.includes(f));
+    if (free) return free;
+  }
+  const primary = BY_ID[id];
+  const label = primary ? norm(primary.ar) : '';
+  if (label) {
+    const same = INDEX.find((i) => !exclude.includes(i.id) && i.ar === label);
+    if (same) return same.id;
+  }
+  const any = INDEX.find((i) => !exclude.includes(i.id));
+  return any ? any.id : null;
 };
 
 /** Concept label from the planner -> a concrete icon id. */

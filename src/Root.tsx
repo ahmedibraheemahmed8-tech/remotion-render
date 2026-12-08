@@ -8,6 +8,7 @@ import demo from './demo.json';
 import {SheetRoot, ShapeRoot} from './ConceptSheet';
 import {ThumbRoot} from './Thumbnail';
 import {LibRoot} from './LibrarySheet';
+import {SceneDebugRoot} from './SceneDebug';
 
 export type RawProps = {
   audio: string;
@@ -38,6 +39,7 @@ export const RemotionRoot: React.FC = () => {
     <ShapeRoot />
     <ThumbRoot />
       <LibRoot />
+      <SceneDebugRoot />
     <Composition
       id="MainVideo"
       component={MainVideo as any}

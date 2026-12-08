@@ -54,12 +54,12 @@ const normAr = (s) =>
     .replace(/ة/g, 'ه');
 
 /** concept label from the planner -> concrete icon id (exact, then partial) */
-const iconForConcept = (label) => {
+const iconForConcept = (label, exclude = []) => {
   const l = normAr(label).trim();
   if (!l) return null;
-  const exact = LIB_OK.find((i) => normAr(i.ar) === l);
+  const exact = LIB_OK.find((i) => normAr(i.ar) === l && !exclude.includes(i.id));
   if (exact) return exact.id;
-  const part = LIB_OK.find((i) => normAr(i.ar).includes(l) || l.includes(normAr(i.ar)));
+  const part = LIB_OK.find((i) => !exclude.includes(i.id) && (normAr(i.ar).includes(l) || l.includes(normAr(i.ar))));
   return part ? part.id : null;
 };
 
@@ -81,6 +81,33 @@ const pickIconFromText = (text, exclude) => {
   return best ? best.id : null;
 };
 
+/** another drawing for the same meaning, when the first one is already on screen */
+const SHAPE_FAMILY = {
+  mushaf: ['gi-open-book', 'gi-book-cover', 'lu-book-open', 'gi-black-book'],
+  memorial: ['gi-hourglass', 'lu-hourglass', 'gi-empty-hourglass'],
+  clock: ['lu-clock', 'gi-hourglass', 'lu-hourglass'],
+  drop: ['gi-water', 'lu-glass-water', 'gi-holy-water'],
+  mosquito: ['gi-bat-wing', 'gi-curly-wing', 'gi-plane-wing'],
+  chain: ['gi-breaking-chain', 'gi-rope-coil'],
+  lantern: ['gi-lantern', 'gi-old-lantern', 'gi-candle-light'],
+  wing: ['gi-angel-wings', 'gi-curly-wing', 'gi-plane-wing'],
+};
+const alternateIcon = (id, exclude = []) => {
+  const family = SHAPE_FAMILY[id];
+  if (family) {
+    const free = family.find((f) => LIB_OK.some((i) => i.id === f) && !exclude.includes(f));
+    if (free) return free;
+  }
+  const primary = LIB.find((i) => i.id === id);
+  const label = primary ? normAr(primary.ar) : '';
+  if (label) {
+    const same = LIB_OK.find((i) => !exclude.includes(i.id) && normAr(i.ar) === label);
+    if (same) return same.id;
+  }
+  const any = LIB_OK.find((i) => !exclude.includes(i.id));
+  return any ? any.id : null;
+};
+
 /** every scene leaves the planner with a drawing attached */
 export const assignIcons = (plan, transcriptText) => {
   const used = [];
@@ -94,8 +121,18 @@ export const assignIcons = (plan, transcriptText) => {
     }
     if (!sc.data || typeof sc.data !== 'object' || Array.isArray(sc.data)) sc.data = {};
     const d = sc.data;
-    const byConcept = d.icon ? iconForConcept(d.icon) : null;
-    const chosen = byConcept || pickIconFromText([d.text, d.title, d.highlight, d.cta, ...(d.items || [])].filter(Boolean).join(' ') || transcriptText, used);
+    const sceneText = [d.text, d.title, d.highlight, d.cta, ...(d.items || [])].filter(Boolean).join(' ') || transcriptText;
+    const byConcept = d.icon ? iconForConcept(d.icon, used) : null;
+    // a diacritised line is Quran: a mushaf reads better than whatever word matched
+    const quranic = (sceneText.match(/[\u064B-\u0652]/g) || []).length >= 3;
+    let chosen = byConcept;
+    if (!chosen && quranic) chosen = used.includes('mushaf') ? alternateIcon('mushaf', used) : 'mushaf';
+    if (!chosen) chosen = pickIconFromText(sceneText, used);
+    if (!chosen) {
+      // the sentence's own drawing is already used: keep the meaning, change the drawing
+      const base = pickIconFromText(sceneText, []) || 'gi-star';
+      chosen = alternateIcon(base, used) || alternateIcon('gi-star', used);
+    }
     if (chosen) {
       d.illustration = chosen;
       used.push(chosen);

@@ -1,4 +1,4 @@
-import {pickIcon} from '../library';
+import {pickIcon, iconForConcept, alternateIcon} from '../library';
 import {Word} from './timeline';
 
 export type SceneType =
@@ -146,7 +146,20 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
       .join(' ');
     const locked = Boolean(sc.data?.illustrationLocked);
     let chosen = locked && sc.data?.illustration ? String(sc.data.illustration) : '';
-    if (!chosen) chosen = pickIcon(text, used) || pickIcon(text, []) || 'gi-star';
+    // the planner may pin a concept label; honour it, but never twice in one video
+    if (!chosen && typeof sc.data?.icon === 'string' && sc.data.icon.trim()) {
+      chosen = iconForConcept(sc.data.icon, used) || '';
+    }
+    // a diacritised line is Quran: a mushaf reads better than whatever word matched
+    const quranic = (text.match(/[\u064B-\u0652]/g) || []).length >= 3;
+    if (!chosen && quranic) chosen = used.includes('mushaf') ? alternateIcon('mushaf', used) || '' : 'mushaf';
+    if (!chosen) chosen = pickIcon(text, used) || '';
+    if (!chosen) {
+      // everything this sentence points at is already on screen: keep the meaning,
+      // change the drawing (same label first, then any unused icon)
+      const base = pickIcon(text, []) || 'gi-star';
+      chosen = alternateIcon(base, used) || alternateIcon('gi-star', used) || 'gi-star';
+    }
     // a closing card about death/condolence reads as "ذكرى" with two headstones
     if (sc.type === 'cta' && /قبر|ميت|احتساب|عزاء|مقابر|جنازة/.test(text)) chosen = 'memorial';
     sc.data = {...sc.data, illustration: chosen};
