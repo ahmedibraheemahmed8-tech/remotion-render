@@ -6,6 +6,7 @@ import {VideoProps, Word} from './engine/timeline';
 import {normalizeSceneList} from './engine/scenes';
 import demo from './demo.json';
 import {SheetRoot, ShapeRoot} from './ConceptSheet';
+import {ThumbRoot} from './Thumbnail';
 
 export type RawProps = {
   audio: string;
@@ -34,6 +35,7 @@ export const RemotionRoot: React.FC = () => {
     <>
     <SheetRoot />
     <ShapeRoot />
+    <ThumbRoot />
     <Composition
       id="MainVideo"
       component={MainVideo as any}

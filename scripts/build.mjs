@@ -171,26 +171,22 @@ const main = async () => {
     `--props=${propsFile}`, '--codec=h264', '--crf=18', '--concurrency=1', '--muted',
   ]);
   log('muxing the original audio track (no re-encode)');
-  // No -shortest: the rendered video can end a frame before the audio does, and trimming the
-  // audio there would silently cut the last few milliseconds of the original sound.
   await runNode('ffmpeg', [
     '-y', '-i', silent, '-i', audioFile,
     '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'copy', outFile,
   ]);
   const outFp = await audioFingerprint(outFile);
   const srcFp = props.meta.audioFingerprint;
+  const outInfo = await probeDuration(outFile);
+  const outPcm = await audioPcmFingerprint(outFile);
+  const srcPcm = await audioPcmFingerprint(audioFile);
   if (outFp === srcFp) {
-    log(`audio OK: original audio stream copied unchanged (${outFp})`);
+    log(`audio OK: identical to the source track (${outFp})`);
   } else {
-    const [outInfo, outPcm, srcPcm] = [
-      await probeDuration(outFile),
-      await audioPcmFingerprint(outFile),
-      await audioPcmFingerprint(audioFile),
-    ];
     log(
       `WARNING audio stream bytes differ from the extracted track (${srcFp} vs ${outFp}); ` +
       `decoded audio ${outPcm === srcPcm ? 'is identical' : 'differs'}, ` +
-      `duration ${outInfo.duration.toFixed(3)}s vs source ${audioInfo.duration.toFixed(3)}s`,
+      `duration ${outInfo.duration.toFixed(3)}s vs source ${(await probeDuration(audioFile)).duration.toFixed(3)}s`,
     );
   }
   log(`done: ${outFile}`);

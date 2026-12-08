@@ -32,6 +32,11 @@ export const SceneQuote: React.FC<Base> = ({data}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const p = enter(frame, fps, 4);
+  // a diacritised line is Quran: give it the Quranic face so the marks sit right
+  const isQuran = (String(data.text || '').match(/[\u064B-\u0652]/g) || []).length >= 3;
+  // the Quranic face runs narrow, so a diacritised line needs ~15% more size to hold the card
+  const quotePx = quoteSize(data.size, data.text);
+  const quoteFit = isQuran ? Math.min(96, Math.round(quotePx * 1.15)) : quotePx;
   return (
     <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', padding: PAD, paddingBottom: 300}}>
       <div style={{position: 'absolute', top: 220, opacity: 0.5}}>
@@ -47,10 +52,10 @@ export const SceneQuote: React.FC<Base> = ({data}) => {
         <GlassCard style={{padding: '64px 52px', borderRight: `8px solid ${C.amber}`}}>
           <div
             style={{
-              fontFamily: FONT.display,
-              fontWeight: 700,
-              fontSize: quoteSize(data.size, data.text),
-              lineHeight: 1.65,
+              fontFamily: isQuran ? "'Amiri Quran', 'Cairo', serif" : FONT.display,
+              fontWeight: isQuran ? 400 : 700,
+              fontSize: quoteFit,
+              lineHeight: isQuran ? 2.05 : 1.65,
               color: '#F4FBF8',
               direction: 'rtl',
               textAlign: 'center',
