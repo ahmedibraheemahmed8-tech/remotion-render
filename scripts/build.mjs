@@ -187,7 +187,7 @@ const main = async () => {
   log(`rendering video -> ${silent}`);
   await runNode('npx', [
     'remotion', 'render', 'src/index.ts', 'MainVideo', silent,
-    `--props=${propsFile}`, '--codec=h264', '--crf=18', '--concurrency=1', '--muted',
+    `--props=${propsFile}`, '--codec=h264', '--crf=18', '--concurrency=1', '--muted', '--gl=swangle',
   ]);
   log('muxing the original audio track (no re-encode)');
   await runNode('ffmpeg', [
