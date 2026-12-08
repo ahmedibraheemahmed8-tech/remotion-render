@@ -157,8 +157,8 @@ video{width:100%;border-radius:16px;margin-top:14px;background:#000;animation:ri
 </div>
 </div>
 <div class="sticky" id="sticky" hidden>
-  <a class="btn" id="sdl" href="/download" download="montage.mp4">تنزيل الفيديو</a>
-  <a class="btn ghost" id="sopen" href="/video" target="_blank" rel="noopener">افتح الفيديو</a>
+  <a class="btn" id="sdl" href="#" download="montage.mp4">تنزيل الفيديو</a>
+  <a class="btn ghost" id="sopen" href="#" target="_blank" rel="noopener">افتح الفيديو</a>
 </div>
 <script>
 const st=document.getElementById('st'),log=document.getElementById('log'),out=document.getElementById('out'),
@@ -237,7 +237,7 @@ function render(s){
   }
   if(!running){ go.disabled=false; clearInterval(timer); timer=null; }
 }
-async function poll(){ try{ const r=await fetch('/status',{cache:'no-store'}); render(await r.json()); }catch(e){} }
+async function poll(){ try{ const r=await fetch('/status',{cache:'no-store'}); const s=await r.json(); if(!startedHere && s.phase==='running') startedHere=true; render(s); }catch(e){} }
 async function start(){
   const f=fileInput.files[0];
   if(!f){ alert('اختار فيديو الأول'); return; }
@@ -249,6 +249,7 @@ async function start(){
 }
 render({phase:'idle', log:[], progress:0});
 poll();
+setInterval(poll,2000);
 </script></body></html>`;
 
 
