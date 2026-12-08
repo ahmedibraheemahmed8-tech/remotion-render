@@ -35,6 +35,7 @@ const HUMAN_BLOCK = new Set([
   'gi-prayer', 'gi-dark-square', 'gi-palm', 'gi-tarot-15-death', 'gi-tarot-11-justice',
   'gi-body-balance', 'gi-death-zone', 'gi-tarot-15-the-devil', 'gi-imp', 'gi-imp-laugh',
   'gi-spiked-halo', 'gi-pelvis-bone', 'lu-ear', 'gi-throne-king', 'gi-jumping-rope',
+  'gi-angel-wings', 'gi-soul-vessel',
   'gi-healing', 'gi-soul', 'gi-ghost', 'gi-spark-spirit', 'gi-footprint', 'lu-footprints',
   'gi-sleeping-bag', 'gi-blindfold', 'tb-cliff-jumping', 'gi-sea-cliff',
   'tb-mood-tongue', 'tb-mood-sick', 'tb-mood-empty', 'tb-mood-silence', 'tb-mood-happy',
@@ -90,8 +91,9 @@ const SHAPE_FAMILY = {
   mosquito: ['gi-bat-wing', 'gi-curly-wing', 'gi-plane-wing'],
   chain: ['gi-breaking-chain', 'gi-rope-coil'],
   lantern: ['gi-lantern', 'gi-old-lantern', 'gi-candle-light'],
-  wing: ['gi-angel-wings', 'gi-curly-wing', 'gi-plane-wing'],
+  wing: ['gi-curly-wing', 'gi-plane-wing', 'gi-bat-wing'],
 };
+const FALLBACK_ICONS = ['gi-moon', 'gi-sun', 'gi-mountain', 'gi-drop', 'gi-fire', 'tb-planet', 'lu-flower', 'gi-diamond'];
 const alternateIcon = (id, exclude = []) => {
   const family = SHAPE_FAMILY[id];
   if (family) {
@@ -124,14 +126,22 @@ export const assignIcons = (plan, transcriptText) => {
     const sceneText = [d.text, d.title, d.highlight, d.cta, ...(d.items || [])].filter(Boolean).join(' ') || transcriptText;
     const byConcept = d.icon ? iconForConcept(d.icon, used) : null;
     // a diacritised line is Quran: a mushaf reads better than whatever word matched
-    const quranic = (sceneText.match(/[\u064B-\u0652]/g) || []).length >= 3;
+    const qmarks = (sceneText.match(/[\u064B-\u0652]/g) || []).length;
+    const qletters = (sceneText.match(/[\u0621-\u064A]/g) || []).length || 1;
+    const quranic = qmarks >= 6 && qmarks / qletters >= 0.2;
     let chosen = byConcept;
     if (!chosen && quranic) chosen = used.includes('mushaf') ? alternateIcon('mushaf', used) : 'mushaf';
     if (!chosen) chosen = pickIconFromText(sceneText, used);
     if (!chosen) {
-      // the sentence's own drawing is already used: keep the meaning, change the drawing
-      const base = pickIconFromText(sceneText, []) || 'gi-star';
-      chosen = alternateIcon(base, used) || alternateIcon('gi-star', used);
+      // the sentence's own drawing is already used: change the drawing, and prefer a
+      // different label (star / star-in-circle / star outline look identical)
+      const usedLabels = used.map((id) => normAr((LIB.find((i) => i.id === id) || {}).ar || ''));
+      const base = pickIconFromText(sceneText, []);
+      chosen =
+        (base ? alternateIcon(base, used) : null) ||
+        FALLBACK_ICONS.find((f) => !used.includes(f) && !usedLabels.includes(normAr((LIB.find((i) => i.id === f) || {}).ar || ''))) ||
+        FALLBACK_ICONS.find((f) => !used.includes(f)) ||
+        'gi-star';
     }
     if (chosen) {
       d.illustration = chosen;

@@ -29,6 +29,8 @@ export const HUMAN_BLOCK = new Set<string>([
   'gi-prayer', 'gi-dark-square', 'gi-palm', 'gi-tarot-15-death', 'gi-tarot-11-justice',
   'gi-body-balance', 'gi-death-zone', 'gi-tarot-15-the-devil', 'gi-imp', 'gi-imp-laugh',
   'gi-spiked-halo', 'gi-pelvis-bone', 'lu-ear', 'gi-throne-king', 'gi-jumping-rope',
+  // a head between two wings / a jar with eyes: both read as a face on screen
+  'gi-angel-wings', 'gi-soul-vessel',
   'gi-healing', 'gi-soul', 'gi-ghost', 'gi-spark-spirit', 'gi-footprint', 'lu-footprints',
   'gi-sleeping-bag', 'gi-blindfold', 'tb-cliff-jumping', 'gi-sea-cliff',
   // faces
@@ -115,6 +117,20 @@ export const pickIcon = (text: string, exclude: string[] = []): string | null =>
   return best ? best.id : null;
 };
 
+/** Neutral, clearly different drawings used when a sentence matches nothing that is
+ *  still free. Same-label variants (star / star-in-circle / star-outline) look identical
+ *  on screen, so the rotation across different labels is what keeps scenes distinct. */
+export const FALLBACK_ICONS = [
+  'gi-moon',
+  'gi-sun',
+  'gi-mountain',
+  'gi-drop',
+  'gi-fire',
+  'tb-planet',
+  'lu-flower',
+  'gi-diamond',
+];
+
 /** Another drawing for the same meaning. Used when the sentence's best icon is already
  *  on screen: first another icon with the same Arabic label, then any unused icon. */
 /** drawn shapes are not in the library index, so they carry a small family of
@@ -127,10 +143,14 @@ const SHAPE_FAMILY: Record<string, string[]> = {
   mosquito: ['gi-bat-wing', 'gi-curly-wing', 'gi-plane-wing'],
   chain: ['gi-breaking-chain', 'gi-rope-coil'],
   lantern: ['gi-lantern', 'gi-old-lantern', 'gi-candle-light'],
-  wing: ['gi-angel-wings', 'gi-curly-wing', 'gi-plane-wing'],
+  wing: ['gi-curly-wing', 'gi-plane-wing', 'gi-bat-wing'],
 };
 
-export const alternateIcon = (id: string, exclude: string[] = []): string | null => {
+export const alternateIcon = (
+  id: string,
+  exclude: string[] = [],
+  usedLabels: string[] = [],
+): string | null => {
   const family = SHAPE_FAMILY[id];
   if (family) {
     const free = family.find((f) => BY_ID[f] && !exclude.includes(f));
@@ -142,6 +162,9 @@ export const alternateIcon = (id: string, exclude: string[] = []): string | null
     const same = INDEX.find((i) => !exclude.includes(i.id) && i.ar === label);
     if (same) return same.id;
   }
+  // a different label beats a same-looking sibling (star, star-in-circle, star outline)
+  const freshLabel = INDEX.find((i) => !exclude.includes(i.id) && !usedLabels.includes(i.ar));
+  if (freshLabel) return freshLabel.id;
   const any = INDEX.find((i) => !exclude.includes(i.id));
   return any ? any.id : null;
 };

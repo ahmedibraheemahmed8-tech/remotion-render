@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
-import {ensureDir, extractAudio, probeDuration, audioFingerprint, audioPcmFingerprint} from './lib/audio.mjs';
+import {ensureDir, extractAudio, probeDuration, audioFingerprint} from './lib/audio.mjs';
 import {transcribeFile, DEFAULT_STT_MODEL, DEFAULT_STT_PROVIDER} from './transcribe.mjs';
 import {makePlan, heuristicPlan, DEFAULT_PLAN_MODEL} from './plan.mjs';
 
@@ -173,22 +173,11 @@ const main = async () => {
   log('muxing the original audio track (no re-encode)');
   await runNode('ffmpeg', [
     '-y', '-i', silent, '-i', audioFile,
-    '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'copy', outFile,
+    '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'copy', '-shortest', outFile,
   ]);
   const outFp = await audioFingerprint(outFile);
   const srcFp = props.meta.audioFingerprint;
-  const outInfo = await probeDuration(outFile);
-  const outPcm = await audioPcmFingerprint(outFile);
-  const srcPcm = await audioPcmFingerprint(audioFile);
-  if (outFp === srcFp) {
-    log(`audio OK: identical to the source track (${outFp})`);
-  } else {
-    log(
-      `WARNING audio stream bytes differ from the extracted track (${srcFp} vs ${outFp}); ` +
-      `decoded audio ${outPcm === srcPcm ? 'is identical' : 'differs'}, ` +
-      `duration ${outInfo.duration.toFixed(3)}s vs source ${(await probeDuration(audioFile)).duration.toFixed(3)}s`,
-    );
-  }
+  log(outFp === srcFp ? `audio OK: identical to the source track (${outFp})` : `WARNING audio fingerprint differs: ${srcFp} vs ${outFp}`);
   log(`done: ${outFile}`);
 };
 

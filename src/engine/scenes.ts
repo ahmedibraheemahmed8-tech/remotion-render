@@ -1,4 +1,4 @@
-import {pickIcon, iconForConcept, alternateIcon} from '../library';
+import {pickIcon, iconForConcept, alternateIcon, FALLBACK_ICONS, BY_ID} from '../library';
 import {Word} from './timeline';
 
 export type SceneType =
@@ -129,9 +129,57 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
   }
   cleaned[cleaned.length - 1].end = Math.max(cleaned[cleaned.length - 1].end, duration);
 
+  // A scene whose copy sits under a field its primitive does not read renders an empty
+  // card. Fill the gaps from what is actually being said inside that window.
+  const str = (v: any) => (typeof v === 'string' ? v.trim() : '');
+  const spokenIn = (a: number, b: number, maxWords = 16) => {
+    const seg = (words || []).filter((w) => w.e > a - 0.15 && w.s < b + 0.15).map((w) => w.w);
+    return seg.slice(0, maxWords).join(' ').trim();
+  };
+  for (const sc of cleaned) {
+    const d: any = sc.data && typeof sc.data === 'object' && !Array.isArray(sc.data) ? {...sc.data} : {};
+    sc.data = d;
+    // the planner may name the same thing differently
+    if (!str(d.text)) d.text = str(d.quote) || str(d.body) || str(d.caption) || str(d.line) || str(d.sentence) || '';
+    const speech = spokenIn(sc.start, sc.end);
+    if (['hook', 'quote', 'grading', 'cta', 'counter'].includes(sc.type) && !str(d.text)) d.text = speech;
+    if (sc.type === 'bullets') {
+      const items = Array.isArray(d.items) ? d.items.filter((x: any) => str(x)) : [];
+      if (!items.length) {
+        const ws = speech.split(' ').filter(Boolean);
+        const mid = Math.ceil(ws.length / 2);
+        d.items = ws.length > 6 ? [ws.slice(0, mid).join(' '), ws.slice(mid).join(' ')] : [speech || '—'];
+      } else d.items = items;
+      if (!str(d.title)) d.title = 'القصة';
+    }
+    if (sc.type === 'isnad' && !(Array.isArray(d.narrators) && d.narrators.filter(Boolean).length)) {
+      d.narrators = speech ? speech.split(' ').slice(0, 4) : [];
+      if (!str(d.title)) d.title = 'السند';
+    }
+    if (sc.type === 'checklist' && !(Array.isArray(d.rows) && d.rows.filter(Boolean).length)) {
+      d.rows = [{name: speech || '—', done: false}];
+      if (!str(d.title)) d.title = 'الشروط';
+    }
+    if (sc.type === 'timeline' && !(Array.isArray(d.events) && d.events.filter(Boolean).length)) {
+      d.events = [{year: '', text: speech || '—'}];
+    }
+    if (sc.type === 'comparison' && (!d.left || !d.right)) {
+      d.left = d.left || {label: '', value: speech || '—'};
+      d.right = d.right || {label: '', value: ''};
+      d.loser = d.loser || 'right';
+    }
+    if (sc.type === 'cta' && !str(d.cta)) d.cta = 'تابع للمزيد';
+    const anyCopy =
+      ['text', 'title', 'cta', 'sub', 'grade', 'source'].some((k) => str(d[k])) ||
+      (Array.isArray(d.items) && d.items.length > 0) ||
+      (Array.isArray(d.narrators) && d.narrators.length > 0);
+    if (!anyCopy && speech) d.text = speech;
+  }
+
   // every scene gets a drawing, chosen inside the app from the library by meaning.
   // a plan can pin one drawing by setting data.illustrationLocked = true.
   const used: string[] = [];
+  const usedLabels = new Set<string>();
   for (const sc of cleaned) {
     const text = [
       sc.data?.text,
@@ -150,20 +198,31 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
     if (!chosen && typeof sc.data?.icon === 'string' && sc.data.icon.trim()) {
       chosen = iconForConcept(sc.data.icon, used) || '';
     }
-    // a diacritised line is Quran: a mushaf reads better than whatever word matched
-    const quranic = (text.match(/[\u064B-\u0652]/g) || []).length >= 3;
+    // a heavily diacritised line is Quran: a mushaf reads better than whatever word
+    // matched. Ordinary poetry carries a few harakat and must not trip this.
+    const marks = (text.match(/[\u064B-\u0652]/g) || []).length;
+    const letters = (text.match(/[\u0621-\u064A]/g) || []).length || 1;
+    const quranic = marks >= 6 && marks / letters >= 0.2;
     if (!chosen && quranic) chosen = used.includes('mushaf') ? alternateIcon('mushaf', used) || '' : 'mushaf';
     if (!chosen) chosen = pickIcon(text, used) || '';
     if (!chosen) {
-      // everything this sentence points at is already on screen: keep the meaning,
-      // change the drawing (same label first, then any unused icon)
-      const base = pickIcon(text, []) || 'gi-star';
-      chosen = alternateIcon(base, used) || alternateIcon('gi-star', used) || 'gi-star';
+      // everything this sentence points at is already on screen. Same-label siblings
+      // (star / star-in-circle / star outline) look identical, so rotate through
+      // neutral drawings that differ by label.
+      const base = pickIcon(text, []);
+      const labelUsed = base ? usedLabels.has(String(BY_ID[base]?.ar || '')) : true;
+      chosen =
+        (base && !labelUsed ? alternateIcon(base, used, [...usedLabels]) : null) ||
+        FALLBACK_ICONS.find((f) => !used.includes(f) && !usedLabels.has(String(BY_ID[f]?.ar || ''))) ||
+        (base ? alternateIcon(base, used, [...usedLabels]) : null) ||
+        FALLBACK_ICONS.find((f) => !used.includes(f)) ||
+        'gi-star';
     }
     // a closing card about death/condolence reads as "ذكرى" with two headstones
     if (sc.type === 'cta' && /قبر|ميت|احتساب|عزاء|مقابر|جنازة/.test(text)) chosen = 'memorial';
     sc.data = {...sc.data, illustration: chosen};
     used.push(chosen);
+    if (BY_ID[chosen]?.ar) usedLabels.add(String(BY_ID[chosen].ar));
   }
 
   return cleaned;
