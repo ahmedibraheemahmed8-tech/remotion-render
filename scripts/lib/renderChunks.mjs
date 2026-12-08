@@ -1,0 +1,86 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {spawn} from 'node:child_process';
+import {ensureDir} from './audio.mjs';
+
+const run = (cmd, argv) =>
+  new Promise((resolve, reject) => {
+    const p = spawn(cmd, argv, {stdio: ['ignore', 'inherit', 'inherit']});
+    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} exited ${code}`))));
+  });
+
+/** Render a composition in small frame ranges, then join the parts without re-encoding.
+ *  A 2 vCPU / 2 GB box crashes Chrome on a long render (seen at ~50 frames), so every
+ *  chunk gets its own browser, and a chunk that still fails is split in half and retried
+ *  until it fits. The audio is muxed once at the end, never per chunk. */
+export const renderChunked = async ({
+  entry = 'src/index.ts',
+  composition = 'MainVideo',
+  propsFile,
+  silentOut,
+  frames,
+  chunkFrames = 40,
+  tmpDir,
+  log = () => {},
+  attempts = 2,
+  maxSplitDepth = 5,
+}) => {
+  const dir = ensureDir(path.resolve(tmpDir));
+  const props = path.resolve(propsFile);
+  for (const f of fs.readdirSync(dir)) {
+    if (/^part-\d+-\d+\.mp4$/.test(f)) fs.unlinkSync(path.join(dir, f));
+  }
+
+  const renderRange = async (start, end, depth) => {
+    const part = path.join(dir, `part-${String(start).padStart(5, '0')}-${String(end).padStart(5, '0')}.mp4`);
+    let lastErr;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        log(`render frames ${start}-${end} (${end - start + 1} frames, attempt ${attempt})`);
+        await run('npx', [
+          'remotion',
+          'render',
+          entry,
+          composition,
+          part,
+          `--props=${props}`,
+          `--frames=${start}-${end}`,
+          '--codec=h264',
+          '--crf=18',
+          '--concurrency=1',
+          '--muted',
+        ]);
+        if (!fs.existsSync(part) || fs.statSync(part).size === 0) throw new Error('no output file');
+        return [part];
+      } catch (e) {
+        lastErr = e;
+        log(`chunk ${start}-${end} failed: ${e.message}`);
+        try {
+          if (fs.existsSync(part)) fs.unlinkSync(part);
+        } catch {}
+      }
+    }
+    // still failing: the box cannot hold this many frames, split and try again
+    if (end > start && depth < maxSplitDepth) {
+      const mid = Math.floor((start + end) / 2);
+      log(`splitting ${start}-${end} into ${start}-${mid} and ${mid + 1}-${end}`);
+      const a = await renderRange(start, mid, depth + 1);
+      const b = await renderRange(mid + 1, end, depth + 1);
+      return [...a, ...b];
+    }
+    throw lastErr || new Error(`chunk ${start}-${end} failed`);
+  };
+
+  const parts = [];
+  const size = Math.max(1, Math.min(chunkFrames, frames));
+  for (let start = 0; start < frames; start += size) {
+    const end = Math.min(start + size - 1, frames - 1);
+    parts.push(...(await renderRange(start, end, 0)));
+  }
+
+  const listFile = path.join(dir, 'parts.txt');
+  fs.writeFileSync(listFile, parts.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join('\n') + '\n');
+  log(`joining ${parts.length} parts -> ${silentOut}`);
+  await run('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', path.resolve(silentOut)]);
+  return parts;
+};

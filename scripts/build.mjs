@@ -5,6 +5,10 @@ import {spawn} from 'node:child_process';
 import {ensureDir, extractAudio, probeDuration, audioFingerprint, audioPcmFingerprint} from './lib/audio.mjs';
 import {transcribeFile, DEFAULT_STT_MODEL, DEFAULT_STT_PROVIDER} from './transcribe.mjs';
 import {alignWords} from './lib/align.mjs';
+import {renderChunked} from './lib/renderChunks.mjs';
+
+// must match FPS in src/design/tokens.ts
+const FPS = 60;
 import {makePlan, heuristicPlan, DEFAULT_PLAN_MODEL} from './plan.mjs';
 
 const args = process.argv.slice(2);
@@ -184,11 +188,24 @@ const main = async () => {
   if (has('no-render')) return;
   ensureDir(path.dirname(outFile));
   const silent = outFile.replace(/\.mp4$/, '.video.mp4');
-  log(`rendering video -> ${silent}`);
-  await runNode('npx', [
-    'remotion', 'render', 'src/index.ts', 'MainVideo', silent,
-    `--props=${propsFile}`, '--codec=h264', '--crf=18', '--concurrency=1', '--muted', '--gl=swangle',
-  ]);
+  const frames = Math.max(1, Math.round(props.duration * FPS));
+  const chunkFrames = Math.max(6, Number(flag('chunk-frames', 40)) || 40);
+  log(`rendering ${frames} frames in chunks of ${chunkFrames} -> ${silent}`);
+  // small boxes run out of memory on one long render; each chunk gets a fresh browser
+  await renderChunked({
+    propsFile,
+    silentOut: silent,
+    frames,
+    chunkFrames,
+    tmpDir: path.join(projectDir, '.chunks'),
+    log,
+  });
+  const joined = await probeDuration(silent);
+  if (Math.abs(joined.duration - props.duration) > 0.1) {
+    log(`WARNING joined video is ${joined.duration.toFixed(2)}s, expected ${props.duration.toFixed(2)}s`);
+  } else {
+    log(`joined video ${joined.duration.toFixed(2)}s (${frames} frames at ${FPS}fps)`);
+  }
   log('muxing the original audio track (no re-encode)');
   await runNode('ffmpeg', [
     '-y', '-i', silent, '-i', audioFile,
