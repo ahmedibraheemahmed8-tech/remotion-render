@@ -4,7 +4,7 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {ensureDir, extractAudio, probeDuration, audioFingerprint, audioPcmFingerprint} from './lib/audio.mjs';
 import {transcribeFile, DEFAULT_STT_MODEL, DEFAULT_STT_PROVIDER} from './transcribe.mjs';
-import {makePlan, DEFAULT_PLAN_MODEL} from './plan.mjs';
+import {makePlan, heuristicPlan, DEFAULT_PLAN_MODEL} from './plan.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, def = null) => {
@@ -43,11 +43,30 @@ const main = async () => {
   const planFile = path.join(projectDir, 'plan.json');
   const propsFile = path.join(projectDir, 'props.json');
 
-  let transcript;
+  // a build lock lets any external cleaner see this project is mid-build and leave its files alone
+  const lockFile = path.join(projectDir, '.building');
+  fs.writeFileSync(lockFile, JSON.stringify({pid: process.pid, at: Date.now()}));
+  const releaseLock = () => {
+    try {
+      fs.unlinkSync(lockFile);
+    } catch {}
+  };
+  process.on('exit', releaseLock);
+
+  let transcript = null;
   if (has('skip-stt') && fs.existsSync(transcriptFile)) {
-    transcript = JSON.parse(fs.readFileSync(transcriptFile, 'utf8'));
-    log(`reusing transcript (${transcript.words.length} words)`);
-  } else {
+    // the file can vanish between the existsSync and the read (a cleaner or a second build):
+    // never crash on that, just transcribe again
+    try {
+      transcript = JSON.parse(fs.readFileSync(transcriptFile, 'utf8'));
+      if (!transcript || !Array.isArray(transcript.words)) transcript = null;
+    } catch (e) {
+      log(`transcript unreadable (${e.code || e.message}) -> transcribing again`);
+      transcript = null;
+    }
+    if (transcript) log(`reusing transcript (${transcript.words.length} words)`);
+  }
+  if (!transcript) {
     const info = await probeDuration(input);
     log(`input ${info.duration.toFixed(2)}s video=${info.hasVideo} audio=${info.hasAudio}`);
     if (!info.hasAudio) throw new Error('input has no audio track');
@@ -62,7 +81,9 @@ const main = async () => {
       transcript = await transcribeFile({audioFile, provider: 'local', log});
     }
     if (sttFallback) log('transcript came from the local fallback');
-    fs.writeFileSync(transcriptFile, JSON.stringify(transcript, null, 2));
+    const tmpTranscript = `${transcriptFile}.${process.pid}.tmp`;
+    fs.writeFileSync(tmpTranscript, JSON.stringify(transcript, null, 2));
+    fs.renameSync(tmpTranscript, transcriptFile);
     log(`transcript saved (${transcript.words.length} words, $${transcript.usage.cost.toFixed(4)})`);
   }
 
@@ -72,9 +93,22 @@ const main = async () => {
   const audioFile = await extractAudio(input, audioBase);
   const audioName = path.join('projects', slug, path.basename(audioFile));
   fs.copyFileSync(audioFile, path.join(publicDir, path.basename(audioFile)));
-  // remove a stale track from an earlier source so the composition can never pick the wrong one
+  // remove a stale track from an earlier source so the composition can never pick the wrong one.
+  // only files older than 10 minutes: a render started a moment ago may still be reading its own track.
+  const now = Date.now();
   for (const f of fs.readdirSync(publicDir)) {
-    if (/^audio\.(mp3|m4a|wav)$/.test(f) && f !== path.basename(audioFile)) fs.unlinkSync(path.join(publicDir, f));
+    if (!/^audio\.(mp3|m4a|wav)$/.test(f) || f === path.basename(audioFile)) continue;
+    const target = path.join(publicDir, f);
+    try {
+      const ageMin = (now - fs.statSync(target).mtimeMs) / 60000;
+      if (ageMin < 10) {
+        log(`keeping ${f} (${ageMin.toFixed(1)} min old, possibly in use)`);
+        continue;
+      }
+      fs.unlinkSync(target);
+    } catch (e) {
+      log(`could not inspect ${f}: ${e.code || e.message}`);
+    }
   }
   const audioInfo = await probeDuration(audioFile);
   if (Math.abs(audioInfo.duration - sourceInfo.duration) > 0.2) {
@@ -86,8 +120,9 @@ const main = async () => {
 
   let plan;
   if (has('heuristic')) {
-    plan = {model: 'heuristic-defaults', plan: null};
-    log('using built-in heuristic plan');
+    const hp = heuristicPlan(transcript.words, transcript.duration);
+    plan = {model: 'heuristic-defaults', plan: hp};
+    log(`using built-in heuristic plan (${hp.scenes.length} scenes, ${hp.iconsAssigned} drawings from the library)`);
   } else if (has('skip-plan') && fs.existsSync(planFile)) {
     plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
     log('reusing plan');

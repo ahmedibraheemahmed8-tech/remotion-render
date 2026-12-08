@@ -262,21 +262,23 @@ const send = (res, code, type, body, extra = {}) => {
 // finished for WIPE_AFTER_MS) the upload, the extracted audio, the project and the render are gone.
 const WIPE_AFTER_MS = 45 * 60 * 1000;
 let wipeTimer = null;
-const wipeRun = () => {
+const wipeRun = (slug) => {
   clearTimeout(wipeTimer); wipeTimer = null;
-  const slug = state.slug;
+  slug = slug || state.slug;
   if (!slug) return;
+  // a run that started after this wipe was scheduled owns the folder now: never delete it mid-build
+  if (slug === state.slug && state.phase === 'running') { scheduleWipe(60 * 1000, slug); return; }
   const targets = [path.join(ROOT, 'projects', slug), path.join(ROOT, 'public', 'projects', slug), path.join(ROOT, 'out', `${slug}.mp4`)];
   for (const t of targets) { try { fs.rmSync(t, {recursive: true, force: true}); } catch (e) {} }
   try {
     for (const f of fs.readdirSync(UPLOADS)) if (f.startsWith(slug)) fs.rmSync(path.join(UPLOADS, f), {force: true});
   } catch (e) {}
-  state = {phase: 'idle', slug: null, log: [], progress: 0, startedAt: null, endedAt: null, outFile: null};
+  if (state.slug === slug) state = {phase: 'idle', slug: null, log: [], progress: 0, startedAt: null, endedAt: null, outFile: null};
   console.log('wiped run ' + slug);
 };
-const scheduleWipe = (ms) => {
+const scheduleWipe = (ms, slug) => {
   clearTimeout(wipeTimer);
-  wipeTimer = setTimeout(wipeRun, ms);
+  wipeTimer = setTimeout(() => wipeRun(slug), ms);
 };
 
 const startJob = (inputPath, slug) => {
@@ -298,7 +300,7 @@ const startJob = (inputPath, slug) => {
       state.phase = 'done';
       state.outFile = path.join(ROOT, 'out', `${slug}.mp4`);
       state.log.push('تم: out/' + slug + '.mp4');
-      scheduleWipe(WIPE_AFTER_MS);
+      scheduleWipe(WIPE_AFTER_MS, state.slug);
     } else {
       state.phase = 'failed';
       state.log.push('فشل بكود ' + code);
@@ -330,7 +332,7 @@ const serveVideo = (req, res, asAttachment) => {
   res.writeHead(200, {...headers, 'Content-Length': size});
   if (req.method === 'HEAD') return res.end();
   const stream = fs.createReadStream(state.outFile);
-  if (asAttachment) res.on('finish', () => scheduleWipe(2 * 60 * 1000));
+  if (asAttachment) res.on('finish', () => scheduleWipe(2 * 60 * 1000, state.slug));
   return stream.pipe(res);
 };
 

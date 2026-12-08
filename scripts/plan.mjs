@@ -172,6 +172,52 @@ export const guardSources = (plan, transcript) => {
   return notes;
 };
 
+/** The same three-scene fallback the app builds when there is no LLM plan, but with
+ *  library drawings assigned here too, so props.json never ships without illustrations. */
+export const heuristicPlan = (words = [], duration = 30) => {
+  const sentences = [];
+  let cur = [];
+  const flush = () => {
+    if (cur.length >= 3) {
+      sentences.push({start: cur[0].s, end: cur[cur.length - 1].e, text: cur.map((w) => w.w).join(' ')});
+    }
+    cur = [];
+  };
+  for (const w of words) {
+    cur.push(w);
+    if (/[.!?،؛:]$/.test(w.w) || cur.length >= 14) flush();
+  }
+  flush();
+  const best = sentences.slice().sort((a, b) => b.text.length - a.text.length)[0];
+  const third = duration / 3;
+  const plan = {
+    scenes: [
+      {
+        type: 'hook',
+        start: 0,
+        end: Math.min(third, duration),
+        data: {text: (sentences[0]?.text || '').split(' ').slice(0, 8).join(' '), highlight: ''},
+      },
+      {
+        type: 'quote',
+        start: Math.min(third, duration),
+        end: Math.min(third * 2, duration),
+        data: {text: best?.text || '', source: ''},
+      },
+      {
+        type: 'cta',
+        start: Math.min(third * 2, duration),
+        end: duration,
+        data: {title: '', cta: 'تابع للمزيد'},
+      },
+    ],
+  };
+  const text = (words || []).map((w) => w.w).join(' ');
+  const icons = assignIcons(plan, text);
+  plan.iconsAssigned = icons;
+  return plan;
+};
+
 const LIBRARY_WITH_CONCEPTS = () => LIBRARY.replace('CONCEPT_LIST_PLACEHOLDER', CONCEPTS.join('، '));
 
 const FREE_FALLBACKS = ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free'];
