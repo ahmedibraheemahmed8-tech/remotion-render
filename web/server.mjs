@@ -51,94 +51,206 @@ const locked = (res) => send(res, 401, 'text/html; charset=utf-8',
   '<h2>اللينك ناقص</h2><p style="color:#9db0d0">افتح اللينك كامل بالكود اللي اتبعتلك.</p></body></html>');
 
 const html = () => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>أداة المونتاج</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1220"><title>أداة المونتاج</title>
 <style>
-:root{--bg:#0b1220;--card:#121a2b;--line:#22314d;--gold:#f4d58d;--txt:#e8eefc;--dim:#9db0d0;--ok:#59d49a;--bad:#ff8b8b}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:20px 16px 40px;display:flex;justify-content:center}
+:root{--bg:#0b1220;--card:#121a2b;--line:#22314d;--gold:#f4d58d;--txt:#e8eefc;--dim:#9db0d0;--ok:#59d49a;--bad:#ff8b8b;--glow:rgba(244,213,141,.35)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;padding:22px 16px calc(96px + env(safe-area-inset-bottom));display:flex;justify-content:center;overflow-x:hidden}
+.aura{position:fixed;inset:-20%;z-index:-1;pointer-events:none;opacity:.55;
+  background:
+    radial-gradient(38% 30% at 78% 12%,rgba(244,213,141,.20),transparent 70%),
+    radial-gradient(34% 28% at 18% 78%,rgba(88,140,255,.18),transparent 70%),
+    radial-gradient(30% 26% at 50% 50%,rgba(89,212,154,.10),transparent 70%);
+  animation:drift 26s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(3%,2%,0) scale(1.08)}}
 .wrap{width:100%;max-width:760px}
+.head{animation:rise .5s ease both}
 h1{font-size:23px;margin:0 0 6px}
 p.sub{color:var(--dim);margin:0 0 18px;line-height:1.7;font-size:15px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:16px}
-input[type=file]{width:100%;padding:14px;border:1px dashed var(--line);border-radius:12px;background:#0e1626;color:var(--txt);font-size:15px}
-button,.btn{margin-top:14px;background:var(--gold);color:#101826;border:0;border-radius:12px;padding:14px 22px;font-size:16px;font-weight:700;cursor:pointer;display:inline-block;text-align:center;text-decoration:none}
-button:disabled{opacity:.5;cursor:default}
-.badge{display:inline-block;padding:6px 14px;border-radius:999px;background:#1d2a44;color:var(--gold);font-size:14px;margin-bottom:12px}
-.bar{height:14px;border-radius:999px;background:#0a1120;border:1px solid var(--line);overflow:hidden;margin-top:6px}
-.bar > i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#f4d58d,#ffe9b8);transition:width .5s ease}
-.pct{margin-top:8px;font-size:14px;color:var(--dim);display:flex;justify-content:space-between}
-details{margin-top:14px}
-summary{cursor:pointer;color:var(--dim);font-size:14px;list-style:none}
-summary::-webkit-details-marker{display:none}
-pre{background:#0a1120;border-radius:12px;padding:12px;max-height:280px;overflow:auto;font-size:12px;line-height:1.6;color:#9fd0ff;direction:ltr;text-align:left;white-space:pre-wrap;margin:10px 0 0}
-video{width:100%;border-radius:14px;margin-top:14px;background:#000}
-.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-.row .btn{flex:1 1 180px;margin-top:0}
+.card{background:linear-gradient(180deg,#131c2e,#111927);border:1px solid var(--line);border-radius:20px;padding:18px;margin-bottom:16px;box-shadow:0 10px 30px -18px #000;animation:rise .5s ease both}
+.card.outcard{animation:rise .45s cubic-bezier(.2,.9,.25,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.steps{display:flex;gap:8px;margin:4px 0 16px;overflow-x:auto;scrollbar-width:none}
+.steps::-webkit-scrollbar{display:none}
+.step{flex:1 0 auto;display:flex;align-items:center;gap:6px;padding:8px 11px;border-radius:999px;border:1px solid var(--line);background:#0e1626;color:var(--dim);font-size:12.5px;white-space:nowrap;transition:all .35s ease}
+.step b{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font-size:10px;background:#1b2740;color:var(--dim);transition:all .35s ease}
+.step.on{color:var(--txt);border-color:#3a5378;background:#16213a}
+.step.on b{background:var(--gold);color:#101826}
+.step.cur{border-color:var(--gold);box-shadow:0 0 0 3px rgba(244,213,141,.12);animation:pulse 1.8s ease-in-out infinite}
+.step.cur b{box-shadow:0 0 10px var(--glow)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(244,213,141,.10)}50%{box-shadow:0 0 0 6px rgba(244,213,141,.05)}}
+.badge{display:inline-block;padding:7px 15px;border-radius:999px;background:#1d2a44;color:var(--gold);font-size:14px;margin-bottom:14px;transition:all .3s ease}
+.badge.live{animation:breathe 2.2s ease-in-out infinite}
+@keyframes breathe{0%,100%{background:#1d2a44}50%{background:#26375a}}
+.drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 16px;border:1.5px dashed var(--line);border-radius:16px;background:#0e1626;cursor:pointer;text-align:center;transition:all .25s ease}
+.drop:hover{border-color:#3a5378;background:#101c31}
+.drop.over{border-color:var(--gold);background:#16213a;box-shadow:0 0 0 4px rgba(244,213,141,.10);transform:scale(1.01)}
+.drop input{display:none}
+.drop-ico{font-size:22px;color:var(--gold);transition:transform .25s ease}
+.drop:hover .drop-ico{transform:translateY(-2px)}
+.drop-t{font-size:15px;font-weight:600}
+.drop-s{font-size:12.5px;color:var(--dim)}
+.drop.has .drop-t{color:var(--ok)}
+button,.btn{margin-top:16px;width:100%;min-height:54px;background:linear-gradient(180deg,#ffe9b8,#f4d58d);color:#101826;border:0;border-radius:14px;padding:15px 22px;font-size:17px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;font-family:inherit;transition:transform .14s ease,box-shadow .24s ease,filter .2s ease;box-shadow:0 8px 22px -14px var(--gold)}
+button:hover,.btn:hover{transform:translateY(-1px);box-shadow:0 12px 26px -14px var(--gold);filter:brightness(1.03)}
+button:active,.btn:active{transform:scale(.975);box-shadow:0 4px 12px -10px var(--gold)}
+button:focus-visible,.btn:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button:disabled{opacity:.45;cursor:default;transform:none;box-shadow:none;filter:grayscale(.2)}
+.bar{position:relative;height:16px;border-radius:999px;background:#0a1120;border:1px solid var(--line);overflow:hidden;margin-top:20px}
+.bar>i{display:block;height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#e8b96a,#f4d58d,#fff1cf);transition:width .7s cubic-bezier(.25,.9,.3,1);position:relative}
+.bar>i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-100%);animation:sheen 1.6s linear infinite}
+.bar.idle>i::after{animation:none;opacity:0}
+@keyframes sheen{to{transform:translateX(100%)}}
+.pct{margin-top:10px;font-size:14px;color:var(--dim);display:flex;justify-content:space-between;gap:12px}
+#pnum{font-variant-numeric:tabular-nums;font-weight:700;color:var(--txt);transition:color .3s ease}
 .hint{color:var(--dim);font-size:13px;margin-top:12px;line-height:1.6}
 .err{color:var(--bad)}
-</style></head><body><div class="wrap">
-<h1>أداة المونتاج</h1>
-<p class="sub">ارفع فيديو، والأداة تسحب الصوت، تفرّغه بكلماته وتوقيتاته، تبني المشاهد، وتطلعلك فيديو بنفس الستايل.</p>
+details{margin-top:0}
+summary{cursor:pointer;color:var(--dim);font-size:14px;list-style:none;display:flex;align-items:center;justify-content:space-between;transition:color .2s ease}
+summary:hover{color:var(--txt)}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"⌄";transition:transform .25s ease}
+details[open] summary::after{transform:rotate(180deg)}
+pre{background:#0a1120;border-radius:12px;padding:12px;max-height:280px;overflow:auto;font-size:12px;line-height:1.6;color:#9fd0ff;direction:ltr;text-align:left;white-space:pre-wrap;margin:10px 0 0}
+video{width:100%;border-radius:16px;margin-top:14px;background:#000;animation:rise .5s ease both}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.row .btn{flex:1 1 180px;margin-top:0}
+.sticky{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(11,18,32,.86);backdrop-filter:blur(10px);border-top:1px solid var(--line);animation:slideup .4s cubic-bezier(.2,.9,.25,1) both}
+.sticky[hidden]{display:none}
+@keyframes slideup{from{transform:translateY(100%)}to{transform:none}}
+.sticky .btn{margin-top:0;flex:1;min-height:50px;font-size:16px}
+.btn.ghost{background:transparent;color:var(--txt);border:1px solid var(--line);box-shadow:none}
+.btn.ghost:hover{border-color:#3a5378}
+@media (min-width:640px){h1{font-size:26px}.sticky{justify-content:center}.sticky .btn{max-width:320px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div class="aura" aria-hidden="true"></div>
+<div class="wrap">
+<div class="head">
+  <h1>أداة المونتاج</h1>
+  <p class="sub">ارفع فيديو، والأداة تسحب الصوت، تفرّغه بكلماته وتوقيتاته، تبني المشاهد، وتطلعلك فيديو بنفس الستايل.</p>
+</div>
 <div class="card">
   <div class="badge" id="st">جاهز</div>
-  <input type="file" id="f" accept="video/*,audio/*">
+  <div class="steps" id="steps">
+    <span class="step" data-i="0"><b>١</b>رفع</span>
+    <span class="step" data-i="1"><b>٢</b>سحب الصوت</span>
+    <span class="step" data-i="2"><b>٣</b>التفريغ</span>
+    <span class="step" data-i="3"><b>٤</b>بناء المشاهد</span>
+    <span class="step" data-i="4"><b>٥</b>الرندر</span>
+  </div>
+  <label class="drop" id="drop">
+    <input type="file" id="f" accept="video/*,audio/*">
+    <span class="drop-ico">↑</span>
+    <span class="drop-t" id="dname">اسحب الفيديو هنا أو اضغط للاختيار</span>
+    <span class="drop-s">MP4 · MOV · صوت — من موبايلك أو الكمبيوتر</span>
+  </label>
   <button id="go" onclick="start()">ابدأ المعالجة والرندر</button>
-  <div class="bar"><i id="fill"></i></div>
+  <div class="bar idle" id="barwrap"><i id="fill"></i></div>
   <div class="pct"><span id="pnum">0%</span><span id="phint">المدة المتوقعة: فيديو دقيقة ≈ 3-5 دقايق</span></div>
   <div class="hint" id="hint"></div>
 </div>
-<div class="card" id="outcard" style="display:none"><div id="out"></div></div>
+<div class="card outcard" id="outcard" hidden><div id="out"></div></div>
 <div class="card">
   <details><summary>تفاصيل التشغيل</summary><pre id="log">في انتظار الفيديو…</pre></details>
 </div>
 </div>
+<div class="sticky" id="sticky" hidden>
+  <a class="btn" id="sdl" href="/download" download="montage.mp4">تنزيل الفيديو</a>
+  <a class="btn ghost" id="sopen" href="/video" target="_blank" rel="noopener">افتح الفيديو</a>
+</div>
 <script>
 const st=document.getElementById('st'),log=document.getElementById('log'),out=document.getElementById('out'),
       outcard=document.getElementById('outcard'),go=document.getElementById('go'),fill=document.getElementById('fill'),
-      pnum=document.getElementById('pnum'),phint=document.getElementById('phint'),hint=document.getElementById('hint');
-let timer=null, lastSlug=null, startedHere=false;
+      pnum=document.getElementById('pnum'),phint=document.getElementById('phint'),hint=document.getElementById('hint'),
+      barwrap=document.getElementById('barwrap'),steps=[].slice.call(document.querySelectorAll('.step')),
+      drop=document.getElementById('drop'),dname=document.getElementById('dname'),fileInput=document.getElementById('f'),
+      sticky=document.getElementById('sticky'),sdl=document.getElementById('sdl'),sopen=document.getElementById('sopen');
+let timer=null, lastSlug=null, startedHere=false, curStep=-1;
+
+fileInput.addEventListener('change',function(){
+  const f=fileInput.files[0];
+  if(f){ dname.textContent=f.name+' · '+(f.size/1048576).toFixed(1)+' ميجا'; drop.classList.add('has'); }
+  else { dname.textContent='اسحب الفيديو هنا أو اضغط للاختيار'; drop.classList.remove('has'); }
+});
+['dragenter','dragover'].forEach(function(ev){ drop.addEventListener(ev,function(e){ e.preventDefault(); drop.classList.add('over'); }); });
+['dragleave','dragend'].forEach(function(ev){ drop.addEventListener(ev,function(){ drop.classList.remove('over'); }); });
+drop.addEventListener('drop',function(e){
+  e.preventDefault(); drop.classList.remove('over');
+  const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+  if(!f) return;
+  try{ const dt=new DataTransfer(); dt.items.add(f); fileInput.files=dt.files; }catch(err){}
+  dname.textContent=f.name+' · '+(f.size/1048576).toFixed(1)+' ميجا'; drop.classList.add('has');
+});
+
+function setSteps(n, running){
+  steps.forEach(function(el,i){
+    el.classList.toggle('on', i<=n);
+    el.classList.toggle('cur', running && i===n);
+  });
+  curStep=n;
+}
+function stageFromLog(lines){
+  const t=(lines||[]).slice(-40).join(' ');
+  if(/muxing/i.test(t)) return 4;
+  if(/Rendered \d+\//i.test(t)) return 4;
+  if(/rendering video/i.test(t)) return 4;
+  if(/transcript saved|props ->/i.test(t)) return 3;
+  if(/audio|ffmpeg/i.test(t)) return 1;
+  return 0;
+}
 function setProgress(p){
   fill.style.width=p+'%'; pnum.textContent=p+'%';
-  pnum.classList.toggle('err', false);
+  barwrap.classList.toggle('idle', p<=0);
 }
+function showSticky(on){ sticky.hidden=!on; }
 function render(s){
-  const label = s.phase==='running' ? 'بيشتغل…' : (s.phase==='done' ? 'خلص ✅' : (s.phase==='failed' ? 'فشل ❌' : 'جاهز'));
+  const running=s.phase==='running';
+  const label = running ? 'بيشتغل…' : (s.phase==='done' ? 'خلص' : (s.phase==='failed' ? 'فشل' : 'جاهز'));
   st.textContent=label;
+  st.classList.toggle('live', running);
   st.style.color = s.phase==='done' ? 'var(--ok)' : (s.phase==='failed' ? 'var(--bad)' : 'var(--gold)');
   log.textContent=(s.log||[]).join('\\n')||'في انتظار الفيديو…';
   setProgress(s.phase==='done' ? 100 : (s.progress||0));
-  if(s.phase==='running'){ phint.textContent='بيشتغل… استنى لما يوصل 100%'; hint.textContent=''; }
-  if(s.phase==='failed'){ phint.textContent='وقفت قبل الآخر'; hint.innerHTML='حصل خطأ — افتح «تفاصيل التشغيل» تحت وابعتلي آخر سطور.'; }
+  if(running){ setSteps(stageFromLog(s.log), true); phint.textContent='بيشتغل… استنى لما يوصل 100%'; hint.textContent=''; }
+  else if(s.phase==='done'){ setSteps(4,false); phint.textContent='الفيديو جاهز'; }
+  else if(s.phase==='failed'){ phint.textContent='وقفت قبل الآخر'; hint.innerHTML='حصل خطأ — افتح «تفاصيل التشغيل» تحت وابعتلي آخر سطور.'; }
+  else { setSteps(-1,false); }
   if(s.phase==='done' && s.slug && startedHere){
     phint.textContent='الفيديو جاهز';
     if(lastSlug!==s.slug){
       lastSlug=s.slug;
-      outcard.style.display='block';
       const v='/video?t='+Date.now();
+      outcard.hidden=false;
       out.innerHTML='<video controls playsinline preload="metadata" src="'+v+'"></video>'
         +'<div class="row">'
         +'<a class="btn" href="/download?t='+Date.now()+'" download="montage.mp4">تنزيل الفيديو</a>'
-        +'<a class="btn" href="'+v+'" target="_blank" rel="noopener">افتح الفيديو</a>'
+        +'<a class="btn ghost" href="'+v+'" target="_blank" rel="noopener">افتح الفيديو</a>'
         +'</div>'
         +'<div class="hint">لو التنزيل ما اشتغلش على الموبايل: اضغط «افتح الفيديو» وبعدين ضغطة طويلة على الفيديو ← حفظ.</div>';
+      sdl.href='/download?t='+Date.now();
+      sopen.href=v;
+      showSticky(true);
       outcard.scrollIntoView({behavior:'smooth',block:'start'});
     }
   }
-  if(s.phase!=='running'){ go.disabled=false; clearInterval(timer); timer=null; }
+  if(!running){ go.disabled=false; clearInterval(timer); timer=null; }
 }
 async function poll(){ try{ const r=await fetch('/status',{cache:'no-store'}); render(await r.json()); }catch(e){} }
 async function start(){
-  const f=document.getElementById('f').files[0];
+  const f=fileInput.files[0];
   if(!f){ alert('اختار فيديو الأول'); return; }
-  go.disabled=true; out.innerHTML=''; lastSlug=null; outcard.style.display='none'; startedHere=true;
-  st.textContent='بترفع…'; setProgress(2); phint.textContent='بترفع الملف…';
-  await fetch('/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});
+  go.disabled=true; out.innerHTML=''; lastSlug=null; outcard.hidden=true; startedHere=true; showSticky(false);
+  st.textContent='بترفع…'; setProgress(2); phint.textContent='بترفع الملف…'; setSteps(0,true);
+  try{ await fetch('/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f}); }catch(e){}
   if(!timer) timer=setInterval(poll,2000);
   poll();
 }
 render({phase:'idle', log:[], progress:0});
 poll();
 </script></body></html>`;
+
 
 const send = (res, code, type, body, extra = {}) => {
   res.writeHead(code, {'Content-Type': type, 'Cache-Control': 'no-store', ...extra});
