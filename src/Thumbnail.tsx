@@ -34,11 +34,11 @@ export const Thumbnail: React.FC = () => (
           background: C.pill,
           fontFamily: FONT.display,
           fontWeight: 700,
-          fontSize: 54,
+          fontSize: 42,
           color: C.ink,
         }}
       >
-        الدنيا جناح بعوضة
+        الدنيا ما تساوي جناح بعوضة
       </div>
     </AbsoluteFill>
   </AbsoluteFill>

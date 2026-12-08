@@ -7,6 +7,7 @@ import {normalizeSceneList} from './engine/scenes';
 import demo from './demo.json';
 import {SheetRoot, ShapeRoot} from './ConceptSheet';
 import {ThumbRoot} from './Thumbnail';
+import {LibRoot} from './LibrarySheet';
 
 export type RawProps = {
   audio: string;
@@ -36,6 +37,7 @@ export const RemotionRoot: React.FC = () => {
     <SheetRoot />
     <ShapeRoot />
     <ThumbRoot />
+      <LibRoot />
     <Composition
       id="MainVideo"
       component={MainVideo as any}

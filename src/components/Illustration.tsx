@@ -2,7 +2,7 @@ import React from 'react';
 import {spring, useCurrentFrame, useVideoConfig} from 'remotion';
 import {C} from '../design/tokens';
 import {LibraryIcon} from './LibraryIcon';
-import {BY_ID} from '../library';
+import {BY_ID, HUMAN_BLOCK} from '../library';
 
 export const ArtActiveContext = React.createContext(false);
 
@@ -371,9 +371,12 @@ export const Illustration: React.FC<{name?: string; size?: number; delay?: numbe
   const {fps} = useVideoConfig();
   const p = spring({frame: frame - delay, fps, config: {damping: 20, stiffness: 80}});
   const float = Math.sin((frame / fps) * 1.5) * 7;
-  const key = String(name || 'wing');
+  // never draw a human figure: an unknown or blocked name renders nothing rather than a fallback body
+  const key = String(name || '');
+  if (!key || HUMAN_BLOCK.has(key)) return null;
   if (!SHAPES[key] && BY_ID[key]) return <LibraryIcon name={key} size={size} delay={delay} />;
-  const shape = SHAPES[key] || SHAPES.wing;
+  const shape = SHAPES[key];
+  if (!shape) return null;
   return (
     <div style={{display: 'flex', justifyContent: 'center', transform: `translateY(${float}px)`}}>
       <svg width={size} height={size} viewBox="0 0 200 200" fill="none">

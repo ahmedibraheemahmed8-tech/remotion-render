@@ -12,12 +12,46 @@ export type LibIcon = {
   body: string;
 };
 
+/** Ahmed's rule: no human figure, head or face in any scene, even without features.
+ *  Curated by name: full bodies, heads/faces, skulls and skeletons are out. */
+export const HUMAN_BLOCK = new Set<string>([
+  // full figures
+  'gi-human-pyramid', 'gi-person-in-bed', 'gi-kneeling', 'gi-meditation', 'gi-mountain-climbing',
+  'gi-praying-mantis', 'gi-fire-silhouette', 'gi-raise-skeleton', 'gi-skeleton', 'gi-leaf-skeleton',
+  // heads, faces, skulls
+  'gi-skull', 'gi-goo-skull', 'gi-star-skull', 'gi-skull-crack', 'gi-death-skull', 'gi-desert-skull',
+  'gi-horned-skull', 'gi-skull-staff', 'gi-tree-face', 'gi-human-ear', 'gi-elf-ear',
+  // hands as a body part
+  'gi-hand', 'gi-metal-hand', 'gi-glowing-hands', 'gi-shaking-hands', 'gi-hand-wing',
+  'lu-persons-holding-hands', 'lu-hands-folded', 'lu-hand-coins', 'lu-hand-heart', 'lu-handshake',
+  'tb-home-hand', 'tb-wash-hand', 'tb-heart-handshake', 'lu-heart-handshake',
+  // found in the full visual sweep of all 737 (contact sheets, 12 pages)
+  'gi-prayer', 'gi-dark-square', 'gi-palm', 'gi-tarot-15-death', 'gi-tarot-11-justice',
+  'gi-body-balance', 'gi-death-zone', 'gi-tarot-15-the-devil', 'gi-imp', 'gi-imp-laugh',
+  'gi-spiked-halo', 'gi-pelvis-bone', 'lu-ear', 'gi-throne-king', 'gi-jumping-rope',
+  'gi-healing', 'gi-soul', 'gi-ghost', 'gi-spark-spirit', 'gi-footprint', 'lu-footprints',
+  'gi-sleeping-bag', 'gi-blindfold', 'tb-cliff-jumping', 'gi-sea-cliff',
+  // faces
+  'tb-mood-tongue', 'tb-mood-sick', 'tb-mood-empty', 'tb-mood-silence', 'tb-mood-happy',
+  'tb-mood-crazy-happy', 'tb-mood-smile', 'tb-mood-sad', 'tb-mood-sad-2',
+  'gi-happy', 'gi-sad',
+  // ghosts read as a human outline
+  'lu-ghost', 'gi-floating-ghost', 'tb-ghost-2', 'tb-ghost-3',
+  // crosses and other non-Islamic religious marks (standing rule)
+  'tb-grave-2', 'gi-pope-crown', 'gi-pilgrim-hat', 'gi-hospital', 'tb-building-hospital',
+  'gi-healing-shield', 'gi-mute', 'gi-wax-seal', 'gi-grave-flowers',
+  // drawn shapes that read as a body
+  'hand', 'wing', 'hypocrisy',
+]);
+
 export const ICONS = iconsJson as LibIcon[];
 
-export const BY_ID: Record<string, LibIcon> = Object.fromEntries(ICONS.map((i) => [i.id, i]));
+export const BY_ID: Record<string, LibIcon> = Object.fromEntries(
+  ICONS.filter((i) => !HUMAN_BLOCK.has(i.id)).map((i) => [i.id, i]),
+);
 
 /** Arabic concept labels, one per icon family. Handed to the planner. */
-export const CONCEPTS: string[] = Array.from(new Set(ICONS.map((i) => i.ar)));
+export const CONCEPTS: string[] = Array.from(new Set(ICONS.filter((i) => !HUMAN_BLOCK.has(i.id)).map((i) => i.ar)));
 
 export const SOURCES = {
   gi: {name: 'game-icons.net', license: 'CC BY 3.0', url: 'https://game-icons.net'},
@@ -32,7 +66,7 @@ const norm = (s: string) =>
     .replace(/ى/g, 'ي')
     .replace(/ة/g, 'ه');
 
-const INDEX = ICONS.map((i) => ({
+const INDEX = ICONS.filter((i) => !HUMAN_BLOCK.has(i.id)).map((i) => ({
   id: i.id,
   ar: i.ar,
   kw: Array.from(new Set([i.ar, ...i.kw].map(norm))).filter((k) => k.length > 1),
@@ -50,15 +84,16 @@ export const conceptIcon = (text: string, exclude: string[] = []): string | null
   const primary = hits[0];
   if (!primary) return null;
   const primaryId = CONCEPT_MAP[primary];
-  if (!exclude.includes(primaryId)) return primaryId;
+  const usable = (id: string) => !!id && !HUMAN_BLOCK.has(id) && !exclude.includes(id);
+  if (usable(primaryId)) return primaryId;
   // the strongest concept is already used: only swap for an equally specific one,
   // never for a weaker word that happens to sit in the same sentence
   for (const label of hits.slice(1)) {
     if (norm(label).length < norm(primary).length) continue;
     const id = CONCEPT_MAP[label];
-    if (!exclude.includes(id)) return id;
+    if (usable(id)) return id;
   }
-  return primaryId;
+  return usable(primaryId) ? primaryId : null;
 };
 
 /** Deterministic: the longest Arabic keyword found in the sentence wins. */
@@ -84,8 +119,9 @@ export const pickIcon = (text: string, exclude: string[] = []): string | null =>
 export const iconForConcept = (label: string, exclude: string[] = []): string | null => {
   const l = norm(label).trim();
   if (!l) return null;
-  const hit = ICONS.find((i) => norm(i.ar) === l && !exclude.includes(i.id));
+  const pool = ICONS.filter((i) => !HUMAN_BLOCK.has(i.id));
+  const hit = pool.find((i) => norm(i.ar) === l && !exclude.includes(i.id));
   if (hit) return hit.id;
-  const partial = ICONS.find((i) => !exclude.includes(i.id) && (norm(i.ar).includes(l) || l.includes(norm(i.ar))));
+  const partial = pool.find((i) => !exclude.includes(i.id) && (norm(i.ar).includes(l) || l.includes(norm(i.ar))));
   return partial ? partial.id : null;
 };
