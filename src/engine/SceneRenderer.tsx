@@ -3,6 +3,7 @@ import {fitSize} from './size';
 import {AbsoluteFill} from 'remotion';
 import {Headline} from '../components/Headline';
 import {Ornament} from '../components/Ornament';
+import {ArtActiveContext, Illustration} from '../components/Illustration';
 import {PAD} from '../design/tokens';
 import {Scene} from './scenes';
 import {
@@ -44,7 +45,21 @@ const SceneHookTitle: React.FC<{data: any}> = ({data}) => (
 
 export const SceneRenderer: React.FC<{scene: Scene}> = ({scene}) => {
   const base = {data: scene.data, start: scene.start, end: scene.end};
-  switch (scene.type) {
+  const art = scene.data && scene.data.illustration ? String(scene.data.illustration) : '';
+  return (
+    <ArtActiveContext.Provider value={!!art}>
+      {renderScene(scene.type, scene, base)}
+      {art ? (
+        <AbsoluteFill style={{alignItems: 'center', paddingTop: 150}}>
+          <Illustration name={art} size={380} delay={5} />
+        </AbsoluteFill>
+      ) : null}
+    </ArtActiveContext.Provider>
+  );
+};
+
+const renderScene = (type: string, scene: Scene, base: any) => {
+  switch (type) {
     case 'hook':
       return <SceneHookTitle data={scene.data} />;
     case 'quote':

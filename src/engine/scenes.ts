@@ -1,3 +1,4 @@
+import {pickIcon} from '../library';
 import {Word} from './timeline';
 
 export type SceneType =
@@ -127,6 +128,30 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
     if (cleaned[i].start > cleaned[i - 1].end) cleaned[i - 1].end = cleaned[i].start;
   }
   cleaned[cleaned.length - 1].end = Math.max(cleaned[cleaned.length - 1].end, duration);
+
+  // every scene gets a drawing, chosen inside the app from the library by meaning.
+  // a plan can pin one drawing by setting data.illustrationLocked = true.
+  const used: string[] = [];
+  for (const sc of cleaned) {
+    const text = [
+      sc.data?.text,
+      sc.data?.title,
+      sc.data?.highlight,
+      sc.data?.cta,
+      sc.data?.subtext,
+      ...(sc.data?.items || []),
+      ...(sc.data?.rows?.map((r: any) => r.name || r.label || '') || []),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const locked = Boolean(sc.data?.illustrationLocked);
+    let chosen = locked && sc.data?.illustration ? String(sc.data.illustration) : '';
+    if (!chosen) chosen = pickIcon(text, used) || pickIcon(text, []) || 'gi-star';
+    // a closing card about death/condolence reads as "ذكرى" with two headstones
+    if (sc.type === 'cta' && /قبر|ميت|احتساب|عزاء|مقابر|جنازة/.test(text)) chosen = 'memorial';
+    sc.data = {...sc.data, illustration: chosen};
+    used.push(chosen);
+  }
 
   return cleaned;
 };

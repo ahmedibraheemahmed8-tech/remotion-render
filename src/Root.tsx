@@ -5,6 +5,7 @@ import {FPS, HEIGHT, WIDTH} from './design/tokens';
 import {VideoProps, Word} from './engine/timeline';
 import {normalizeSceneList} from './engine/scenes';
 import demo from './demo.json';
+import {SheetRoot, ShapeRoot} from './ConceptSheet';
 
 export type RawProps = {
   audio: string;
@@ -25,6 +26,9 @@ const calculateMetadata: CalculateMetadataFunction<RawProps> = ({props}) => {
 
 export const RemotionRoot: React.FC = () => {
   return (
+    <>
+    <SheetRoot />
+    <ShapeRoot />
     <Composition
       id="MainVideo"
       component={MainVideo as any}
@@ -35,5 +39,6 @@ export const RemotionRoot: React.FC = () => {
       defaultProps={demo as any}
       calculateMetadata={calculateMetadata as any}
     />
+    </>
   );
 };

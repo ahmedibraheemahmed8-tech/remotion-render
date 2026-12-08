@@ -1,4 +1,77 @@
 import {chatJSON} from './lib/openrouter.mjs';
+import fsx from 'node:fs';
+import pathx from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const HERE = pathx.dirname(fileURLToPath(import.meta.url));
+const LIB = JSON.parse(fsx.readFileSync(pathx.join(HERE, '..', 'src', 'library', 'icons.json'), 'utf8'));
+const CONCEPT_MAP = JSON.parse(fsx.readFileSync(pathx.join(HERE, '..', 'src', 'library', 'concepts.json'), 'utf8'));
+const CONCEPT_KEYS = Object.keys(CONCEPT_MAP).sort((a, b) => b.length - a.length);
+const conceptIcon = (text, exclude = []) => {
+  const t = normAr(text);
+  const hits = CONCEPT_KEYS.filter((l) => t.includes(normAr(l)));
+  if (!hits.length) return null;
+  const primary = hits[0];
+  const primaryId = CONCEPT_MAP[primary];
+  if (!exclude.includes(primaryId)) return primaryId;
+  for (const label of hits.slice(1)) {
+    if (normAr(label).length < normAr(primary).length) continue;
+    const id = CONCEPT_MAP[label];
+    if (!exclude.includes(id)) return id;
+  }
+  return primaryId;
+};
+const CONCEPTS = [...new Set(LIB.map((i) => i.ar))];
+
+const normAr = (s) =>
+  String(s || '')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه');
+
+/** concept label from the planner -> concrete icon id (exact, then partial) */
+const iconForConcept = (label) => {
+  const l = normAr(label).trim();
+  if (!l) return null;
+  const exact = LIB.find((i) => normAr(i.ar) === l);
+  if (exact) return exact.id;
+  const part = LIB.find((i) => normAr(i.ar).includes(l) || l.includes(normAr(i.ar)));
+  return part ? part.id : null;
+};
+
+/** deterministic fallback: longest Arabic keyword found in the scene's own words */
+const pickIconFromText = (text, exclude) => {
+  const concept = conceptIcon(text, exclude);
+  if (concept) return concept;
+  const t = normAr(text);
+  let best = null;
+  for (const i of LIB) {
+    if (exclude.includes(i.id)) continue;
+    for (const k of [i.ar, ...i.kw]) {
+      const kk = normAr(k);
+      if (kk.length < 2 || !t.includes(kk)) continue;
+      const score = kk.length * 10 - i.id.length * 0.01;
+      if (!best || score > best.score) best = {id: i.id, score};
+    }
+  }
+  return best ? best.id : null;
+};
+
+/** every scene leaves the planner with a drawing attached */
+export const assignIcons = (plan, transcriptText) => {
+  const used = [];
+  for (const sc of plan.scenes || []) {
+    const d = sc.data || (sc.data = {});
+    const byConcept = d.icon ? iconForConcept(d.icon) : null;
+    const chosen = byConcept || pickIconFromText([d.text, d.title, d.highlight, d.cta, ...(d.items || [])].filter(Boolean).join(' ') || transcriptText, used);
+    if (chosen) {
+      d.illustration = chosen;
+      used.push(chosen);
+    }
+  }
+  return used.length;
+};
 
 // Free default while the account has no credit; paid upgrade: google/gemini-3.8-flash, google/gemini-4-neon
 export const DEFAULT_PLAN_MODEL = process.env.PLAN_MODEL || 'nvidia/nemotron-3-ultra-550b-a55b:free';
@@ -19,7 +92,7 @@ const SCHEMA = {
           },
           start: {type: 'number'},
           end: {type: 'number'},
-          data: {type: 'object'},
+          data: {type: 'object', properties: {icon: {type: 'string'}, illustration: {type: 'string'}}},
         },
         required: ['type', 'start', 'end', 'data'],
       },
@@ -40,6 +113,9 @@ const LIBRARY = `Scene primitives (the only fixed thing is the visual style: dar
 9. checklist data: {title?, cardTitle?, rows:[{name,done}], pending} — a list of items/conditions, one still pending.
 10. network  data: {title?, avatars: string[]}                   — a group of people/رواة around a centre (3-6 names).
 11. cta      data: {title?, highlight?, cta, sub?}               — closing call to action.
+
+Every scene carries one drawing chosen from this library of concepts (set data.icon to the label exactly as written, Arabic). Pick what a viewer connects to the sentence instantly, and do not repeat the same concept twice in one video:
+CONCEPT_LIST_PLACEHOLDER
 
 Rules:
 - 4 to 8 scenes, in order, covering 0 to the audio duration with no gaps. Cut on real pauses in the transcript.
@@ -96,6 +172,8 @@ export const guardSources = (plan, transcript) => {
   return notes;
 };
 
+const LIBRARY_WITH_CONCEPTS = () => LIBRARY.replace('CONCEPT_LIST_PLACEHOLDER', CONCEPTS.join('، '));
+
 const FREE_FALLBACKS = ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free'];
 
 export const makePlan = async ({words, duration, model = DEFAULT_PLAN_MODEL}) => {
@@ -105,13 +183,15 @@ export const makePlan = async ({words, duration, model = DEFAULT_PLAN_MODEL}) =>
     try {
       const {json, usage, mode} = await chatJSON({
         model: m,
-        system: LIBRARY,
+        system: LIBRARY_WITH_CONCEPTS(),
         user: buildPlanPrompt({words, duration}),
         schema: SCHEMA,
       });
       if (!json || !json.scenes) throw new Error('plan missing scenes');
       const text = (words || []).map((w) => w.w).join(' ');
       const notes = guardSources(json, text);
+      const withIcons = assignIcons(json, text);
+      console.error(`[plan] icons assigned: ${withIcons}`);
       for (const n of notes) console.error(`[plan] guard: ${n}`);
       return {plan: json, usage, mode, model: m, guard: notes};
     } catch (e) {

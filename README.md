@@ -54,3 +54,16 @@ is the paid upgrade for better Arabic reasoning and speed.
 - `out/<slug>.mp4`
 - `projects/<slug>/transcript.json`, `plan.json`, `props.json`
 - `public/projects/<slug>/props.json` for `remotion studio src/index.ts`
+
+## الرسم داخل الأداة
+
+اختيار الرسمة بيحصل **جوه الأداة نفسها** وقت الرندر، مش في سكربت برة:
+
+- `src/library/icons.json` — ٧٣٧ أيقونة (game-icons ٤٩٧، Tabler ١٢٧، Lucide ١١٣) من مصادر مفتوحة الترخيص.
+- `src/library/concepts.json` — ١٢١ مفهوم ديني مكتوب بإيد، بيربط الكلمة بالرسمة الصح (شهادة → قبر وورد، مش طابع بريد).
+- `src/library/index.ts` — `conceptIcon()` و`pickIcon()` و`iconForConcept()` و`CONCEPTS`.
+- `src/engine/scenes.ts` — كل مشهد بياخد رسمته من المكتبة بمعنى نصه؛ لو البلان عايز يثبّت رسمة يحط `illustrationLocked: true` مع `illustration`.
+- `src/components/Illustration.tsx` — ٢٢ رسمة متعددة الطبقات بإيد + fallback لأي أيقونة من المكتبة.
+- الترخيص والنسبة في `src/library/CREDITS.md`.
+
+كل حاجة offline: مفيش أي طلب إنترنت وقت الرندر.

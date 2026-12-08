@@ -1,6 +1,7 @@
 import React from 'react';
 import {useCurrentFrame, useVideoConfig} from 'remotion';
 import {C} from '../design/tokens';
+import {ArtActiveContext} from './Illustration';
 
 /** Gold eight-point star ornament used as the recurring decorative motif. */
 export const Ornament: React.FC<{size?: number; opacity?: number; spin?: boolean; color?: string}> = ({
@@ -9,6 +10,8 @@ export const Ornament: React.FC<{size?: number; opacity?: number; spin?: boolean
   spin = true,
   color = C.amber,
 }) => {
+  const artActive = React.useContext(ArtActiveContext);
+  if (artActive) return null;
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const rot = spin ? (frame / fps) * 8 : 0;
