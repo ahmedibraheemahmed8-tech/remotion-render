@@ -12,16 +12,39 @@ const conceptIcon = (text, exclude = []) => {
   const hits = CONCEPT_KEYS.filter((l) => t.includes(normAr(l)));
   if (!hits.length) return null;
   const primary = hits[0];
+  const ok = (id) => !!id && !HUMAN_BLOCK.has(id) && !exclude.includes(id);
   const primaryId = CONCEPT_MAP[primary];
-  if (!exclude.includes(primaryId)) return primaryId;
+  if (ok(primaryId)) return primaryId;
   for (const label of hits.slice(1)) {
     if (normAr(label).length < normAr(primary).length) continue;
     const id = CONCEPT_MAP[label];
-    if (!exclude.includes(id)) return id;
+    if (ok(id)) return id;
   }
-  return primaryId;
+  return ok(primaryId) ? primaryId : null;
 };
-const CONCEPTS = [...new Set(LIB.map((i) => i.ar))];
+/** keep plan.mjs in step with src/library/index.ts: no human figures, heads, faces,
+ *  skulls, hands or non-Islamic marks may ever be picked here either. */
+const HUMAN_BLOCK = new Set([
+  'gi-human-pyramid', 'gi-person-in-bed', 'gi-kneeling', 'gi-meditation', 'gi-mountain-climbing',
+  'gi-praying-mantis', 'gi-fire-silhouette', 'gi-raise-skeleton', 'gi-skeleton', 'gi-leaf-skeleton',
+  'gi-skull', 'gi-goo-skull', 'gi-star-skull', 'gi-skull-crack', 'gi-death-skull', 'gi-desert-skull',
+  'gi-horned-skull', 'gi-skull-staff', 'gi-tree-face', 'gi-human-ear', 'gi-elf-ear',
+  'gi-hand', 'gi-metal-hand', 'gi-glowing-hands', 'gi-shaking-hands', 'gi-hand-wing',
+  'lu-persons-holding-hands', 'lu-hands-folded', 'lu-hand-coins', 'lu-hand-heart', 'lu-handshake',
+  'tb-home-hand', 'tb-wash-hand', 'tb-heart-handshake', 'lu-heart-handshake',
+  'gi-prayer', 'gi-dark-square', 'gi-palm', 'gi-tarot-15-death', 'gi-tarot-11-justice',
+  'gi-body-balance', 'gi-death-zone', 'gi-tarot-15-the-devil', 'gi-imp', 'gi-imp-laugh',
+  'gi-spiked-halo', 'gi-pelvis-bone', 'lu-ear', 'gi-throne-king', 'gi-jumping-rope',
+  'gi-healing', 'gi-soul', 'gi-ghost', 'gi-spark-spirit', 'gi-footprint', 'lu-footprints',
+  'gi-sleeping-bag', 'gi-blindfold', 'tb-cliff-jumping', 'gi-sea-cliff',
+  'tb-mood-tongue', 'tb-mood-sick', 'tb-mood-empty', 'tb-mood-silence', 'tb-mood-happy',
+  'tb-mood-crazy-happy', 'tb-mood-smile', 'tb-mood-sad', 'tb-mood-sad-2', 'gi-happy', 'gi-sad',
+  'lu-ghost', 'gi-floating-ghost', 'tb-ghost-2', 'tb-ghost-3',
+  'tb-grave-2', 'gi-pope-crown', 'gi-pilgrim-hat', 'gi-hospital', 'tb-building-hospital',
+  'gi-healing-shield', 'gi-mute', 'gi-wax-seal', 'gi-grave-flowers',
+]);
+const LIB_OK = LIB.filter((i) => !HUMAN_BLOCK.has(i.id));
+const CONCEPTS = [...new Set(LIB_OK.map((i) => i.ar))];
 
 const normAr = (s) =>
   String(s || '')
@@ -34,9 +57,9 @@ const normAr = (s) =>
 const iconForConcept = (label) => {
   const l = normAr(label).trim();
   if (!l) return null;
-  const exact = LIB.find((i) => normAr(i.ar) === l);
+  const exact = LIB_OK.find((i) => normAr(i.ar) === l);
   if (exact) return exact.id;
-  const part = LIB.find((i) => normAr(i.ar).includes(l) || l.includes(normAr(i.ar)));
+  const part = LIB_OK.find((i) => normAr(i.ar).includes(l) || l.includes(normAr(i.ar)));
   return part ? part.id : null;
 };
 
@@ -46,7 +69,7 @@ const pickIconFromText = (text, exclude) => {
   if (concept) return concept;
   const t = normAr(text);
   let best = null;
-  for (const i of LIB) {
+  for (const i of LIB_OK) {
     if (exclude.includes(i.id)) continue;
     for (const k of [i.ar, ...i.kw]) {
       const kk = normAr(k);
@@ -61,8 +84,16 @@ const pickIconFromText = (text, exclude) => {
 /** every scene leaves the planner with a drawing attached */
 export const assignIcons = (plan, transcriptText) => {
   const used = [];
-  for (const sc of plan.scenes || []) {
-    const d = sc.data || (sc.data = {});
+  let skipped = 0;
+  for (const sc of plan?.scenes || []) {
+    // a weak model sometimes returns bare strings (e.g. the schema's own field names)
+    // instead of scene objects; assigning .data to those used to crash the whole plan.
+    if (!sc || typeof sc !== 'object' || Array.isArray(sc)) {
+      skipped++;
+      continue;
+    }
+    if (!sc.data || typeof sc.data !== 'object' || Array.isArray(sc.data)) sc.data = {};
+    const d = sc.data;
     const byConcept = d.icon ? iconForConcept(d.icon) : null;
     const chosen = byConcept || pickIconFromText([d.text, d.title, d.highlight, d.cta, ...(d.items || [])].filter(Boolean).join(' ') || transcriptText, used);
     if (chosen) {
@@ -70,6 +101,7 @@ export const assignIcons = (plan, transcriptText) => {
       used.push(chosen);
     }
   }
+  if (skipped) console.error(`[plan] skipped ${skipped} malformed scene entries`);
   return used.length;
 };
 
@@ -222,6 +254,18 @@ const LIBRARY_WITH_CONCEPTS = () => LIBRARY.replace('CONCEPT_LIST_PLACEHOLDER', 
 
 const FREE_FALLBACKS = ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free'];
 
+/** A weak model can answer with the schema's own field names as array items instead of
+ *  scene objects ("icon", "illustration"). Drop those before anything writes to them. */
+export const sanitizeScenes = (json) => {
+  if (!json || !Array.isArray(json.scenes)) return json;
+  const kept = json.scenes.filter((s) => s && typeof s === 'object' && !Array.isArray(s));
+  if (kept.length !== json.scenes.length) {
+    console.error(`[plan] dropped ${json.scenes.length - kept.length} malformed scene entries`);
+  }
+  json.scenes = kept;
+  return json;
+};
+
 export const makePlan = async ({words, duration, model = DEFAULT_PLAN_MODEL}) => {
   const chain = [model, ...FREE_FALLBACKS.filter((m) => m !== model)];
   let lastErr;
@@ -234,6 +278,8 @@ export const makePlan = async ({words, duration, model = DEFAULT_PLAN_MODEL}) =>
         schema: SCHEMA,
       });
       if (!json || !json.scenes) throw new Error('plan missing scenes');
+      sanitizeScenes(json);
+      if (!json.scenes.length) throw new Error('plan scenes malformed: no scene objects in the response');
       const text = (words || []).map((w) => w.w).join(' ');
       const notes = guardSources(json, text);
       const withIcons = assignIcons(json, text);

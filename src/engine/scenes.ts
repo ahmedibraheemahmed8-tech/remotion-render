@@ -77,7 +77,7 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
       type: s.type,
       start: Math.max(0, Math.min(s.start, duration)),
       end: Math.max(0, Math.min(s.end, duration)),
-      data: s.data || {},
+      data: s.data && typeof s.data === 'object' && !Array.isArray(s.data) ? s.data : {},
     }))
     .filter((s) => s.end - s.start > 0.05)
     .sort((a, b) => a.start - b.start || b.end - a.end);
