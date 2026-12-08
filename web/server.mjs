@@ -80,7 +80,7 @@ video{width:100%;border-radius:14px;margin-top:14px;background:#000}
 const st=document.getElementById('st'),log=document.getElementById('log'),out=document.getElementById('out'),
       outcard=document.getElementById('outcard'),go=document.getElementById('go'),fill=document.getElementById('fill'),
       pnum=document.getElementById('pnum'),phint=document.getElementById('phint'),hint=document.getElementById('hint');
-let timer=null, lastSlug=null;
+let timer=null, lastSlug=null, startedHere=false;
 function setProgress(p){
   fill.style.width=p+'%'; pnum.textContent=p+'%';
   pnum.classList.toggle('err', false);
@@ -93,7 +93,7 @@ function render(s){
   setProgress(s.phase==='done' ? 100 : (s.progress||0));
   if(s.phase==='running'){ phint.textContent='بيشتغل… استنى لما يوصل 100%'; hint.textContent=''; }
   if(s.phase==='failed'){ phint.textContent='وقفت قبل الآخر'; hint.innerHTML='حصل خطأ — افتح «تفاصيل التشغيل» تحت وابعتلي آخر سطور.'; }
-  if(s.phase==='done' && s.slug){
+  if(s.phase==='done' && s.slug && startedHere){
     phint.textContent='الفيديو جاهز';
     if(lastSlug!==s.slug){
       lastSlug=s.slug;
@@ -114,12 +114,13 @@ async function poll(){ try{ const r=await fetch('/status',{cache:'no-store'}); r
 async function start(){
   const f=document.getElementById('f').files[0];
   if(!f){ alert('اختار فيديو الأول'); return; }
-  go.disabled=true; out.innerHTML=''; lastSlug=null; outcard.style.display='none';
+  go.disabled=true; out.innerHTML=''; lastSlug=null; outcard.style.display='none'; startedHere=true;
   st.textContent='بترفع…'; setProgress(2); phint.textContent='بترفع الملف…';
   await fetch('/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});
   if(!timer) timer=setInterval(poll,2000);
   poll();
 }
+render({phase:'idle', log:[], progress:0});
 poll();
 </script></body></html>`;
 
@@ -180,9 +181,20 @@ const serveVideo = (req, res, asAttachment) => {
   return fs.createReadStream(state.outFile).pipe(res);
 };
 
+// Opening the page starts from an empty slate: a finished or failed run is forgotten so nobody
+// ever sees a stale render as if it were theirs. A run that is still going stays visible.
+const forgetFinishedRun = () => {
+  if (state.phase === 'done' || state.phase === 'failed') {
+    state = {phase: 'idle', slug: null, log: [], progress: 0, startedAt: null, endedAt: null, outFile: null};
+  }
+};
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  if (req.method === 'GET' && url.pathname === '/') return send(res, 200, 'text/html; charset=utf-8', html());
+  if (req.method === 'GET' && url.pathname === '/') {
+    forgetFinishedRun();
+    return send(res, 200, 'text/html; charset=utf-8', html());
+  }
   if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, 'application/json', JSON.stringify({ok: true, phase: state.phase}));
   if (req.method === 'GET' && url.pathname === '/status') return send(res, 200, 'application/json', JSON.stringify(state));
   if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/video') return serveVideo(req, res, false);
