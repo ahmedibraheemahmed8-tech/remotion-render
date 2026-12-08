@@ -17,7 +17,12 @@ export type RawProps = {
 };
 
 const calculateMetadata: CalculateMetadataFunction<RawProps> = ({props}) => {
-  const duration = typeof props.duration === 'number' && props.duration > 0 ? props.duration : 30;
+  const meta = (props.meta || {}) as any;
+  const candidates = [props.duration, meta.audioDuration, meta.sourceDuration].filter(
+    (n) => typeof n === 'number' && n > 0,
+  ) as number[];
+  // never let a short transcript or a plan cap the render below the real audio length
+  const duration = candidates.length ? Math.max(...candidates) : 30;
   const words = Array.isArray(props.words) ? props.words : [];
   const scenes = normalizeSceneList(props.scenes, words, duration);
   const out: VideoProps = {audio: props.audio ?? '', duration, words, scenes, meta: props.meta};
