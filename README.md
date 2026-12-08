@@ -1,0 +1,56 @@
+# Montage — any video in, same motion-graphics style out
+
+Remotion 4 + React 19 + TypeScript. 1080x1920, 60fps.
+
+## What is fixed vs generated
+
+Fixed: the design system (tokens in `src/design/tokens.ts`), the Arabic fonts, the
+background, the word-by-word caption pill, the spring physics.
+
+Generated per video: the scene list. A planner reads the transcript with word
+timings and picks scenes from a library, returning JSON.
+
+## Scene library (`src/scenes/Primitives.tsx`)
+
+| type | data | use |
+|---|---|---|
+| hook | {text, highlight, sub?} | opening title |
+| quote | {text, source?, size?} | spoken sentence / hadith / ayah |
+| bullets | {title?, items[]} | takeaways |
+| isnad | {title?, narrators[], verdict?} | chain of narrators |
+| grading | {text?, grade, source?} | صحيح / حسن / ضعيف / لا يصح |
+| timeline | {title?, events[{year,text}]} | seerah, history |
+| counter | {value, label, suffix?} | one number |
+| comparison | {left, right, loser, stamp} | two things compared |
+| checklist | {rows[{name,done}], pending} | conditions list |
+| network | {avatars[]} | group of people |
+| cta | {title?, cta, sub?} | closing |
+
+## Run
+
+```bash
+node scripts/build.mjs --input video.mp4 --slug myvideo          # full pipeline + render
+node scripts/build.mjs --input video.mp4 --slug myvideo --no-render
+node scripts/build.mjs --input video.mp4 --slug myvideo --skip-stt --skip-plan  # reuse cached steps
+```
+
+Pipeline: ffprobe -> audio extract -> speech-to-text with word timestamps ->
+scene plan -> `projects/<slug>/props.json` -> `remotion render`.
+
+## Speech-to-text providers
+
+- `--stt-provider local` (default): faster-whisper in this sandbox, free, offline.
+  `WHISPER_MODEL` picks the size (tiny/base/small/medium/large-v3).
+- `--stt-provider openrouter --stt-model elevenlabs/scribe-v2`: better Arabic,
+  needs OpenRouter credit. Audio on OpenRouter requires >= $0.50 balance.
+
+## Scene planner
+
+`--plan-model` on OpenRouter. Default is a free model; `google/gemini-3.8-flash`
+is the paid upgrade for better Arabic reasoning and speed.
+
+## Outputs
+
+- `out/<slug>.mp4`
+- `projects/<slug>/transcript.json`, `plan.json`, `props.json`
+- `public/projects/<slug>/props.json` for `remotion studio src/index.ts`

@@ -1,0 +1,11 @@
+{
+  "name": "Montage render (browser)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/start.sh",
+  "forwardPorts": [7860, 3000],
+  "portsAttributes": {
+    "7860": {"label": "Montage (upload + render)", "onAutoForward": "openPreview", "visibility": "public"},
+    "3000": {"label": "Remotion Studio", "onAutoForward": "silent", "visibility": "public"}
+  }
+}

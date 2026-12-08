@@ -1,0 +1,23 @@
+name: render-video
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: 'project slug (optional)'
+        required: false
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm install --no-audit --no-fund
+      - run: npx remotion render src/index.ts MainVideo out/video.mp4 --props=projects/${{ inputs.slug }}/props.json
+        if: ${{ inputs.slug != '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: out/*.mp4
