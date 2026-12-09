@@ -9,7 +9,7 @@ import {renderChunked} from './lib/renderChunks.mjs';
 
 // must match FPS in src/design/tokens.ts
 const FPS = 30;
-import {makePlan, heuristicPlan, DEFAULT_PLAN_MODEL} from './plan.mjs';
+import {makePlan, heuristicPlan, rulePlan, DEFAULT_PLAN_MODEL} from './plan.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, def = null) => {
@@ -152,9 +152,26 @@ const main = async () => {
     } catch (e) {
       // no key, no credit, or every model down: never fail the build, fall back to the
       // local heuristic plan (still with library drawings) and say so out loud
-      log(`smart plan failed (${String(e.message).slice(0, 160)}) -> heuristic plan with library drawings`);
-      const hp = heuristicPlan(transcript.words, transcript.duration);
-      plan = {model: 'heuristic-fallback', plan: hp};
+      log(`smart plan failed (${String(e.message).slice(0, 160)}) -> rule planner`);
+      const title = String(knownText || '')
+        .split(/\r?\n/)
+        .map((x) => x.trim())
+        .filter(Boolean)[0] || '';
+      const rp = rulePlan({
+        segments: transcript.segments,
+        words: transcript.words,
+        duration: transcript.duration,
+        knownText,
+        title,
+      });
+      if (rp) {
+        plan = {model: 'rule-plan', plan: rp};
+        log(`rule plan: ${rp.scenes.length} scenes (${rp.scenes.map((x) => x.type).join(' / ')})`);
+      } else {
+        log('rule planner had no text -> heuristic plan with library drawings');
+        const hp = heuristicPlan(transcript.words, transcript.duration);
+        plan = {model: 'heuristic-fallback', plan: hp};
+      }
       fs.writeFileSync(planFile, JSON.stringify(plan, null, 2));
     }
   }

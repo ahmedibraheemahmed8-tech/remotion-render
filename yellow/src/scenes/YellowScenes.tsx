@@ -30,7 +30,6 @@ const Pop: React.FC<{delay?: number; from?: number; children: React.ReactNode; s
   return (
     <div
       style={{
-        opacity: Math.max(0, Math.min(1, (frame - delay) / 8)),
         transform: `scale(${from + (1 - from) * p})`,
         ...style,
       }}

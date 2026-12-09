@@ -23,7 +23,6 @@ const Pop: React.FC<{delay?: number; from?: number; children: React.ReactNode; s
   return (
     <div
       style={{
-        opacity: Math.max(0, Math.min(1, (frame - delay) / 8)),
         transform: `scale(${from + (1 - from) * p})`,
         ...style,
       }}
@@ -313,7 +312,6 @@ export const VerseScene: React.FC<{scene: YScene; words: Word[]; index: number}>
           boxShadow: `0 0 0 16px ${C.paperDark} inset, 0 0 60px rgba(0,0,0,0.5)`,
           background: `linear-gradient(150deg, ${C.paperLight} 0%, ${C.paper} 58%, ${C.paperDark} 100%)`,
           transform: `scale(${0.96 + 0.04 * grow})`,
-          opacity: 0.4 + 0.6 * grow,
         }}
       >
         <div

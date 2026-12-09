@@ -356,5 +356,30 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
     if (type === 'cta') data.cta = 'تابع للمزيد';
     scenes.push({type, start: b.start, end: b.end, data});
   });
+  // the opening card is the title only, never a twelve-second title card
+  if (scenes.length && scenes[0].end - scenes[0].start > 4) {
+    const h = scenes[0];
+    const cut = +(h.start + 3.5).toFixed(2);
+    const rest = {type: 'talk', start: cut, end: h.end, data: {text: beats[0].text, expression: 'neutral', pose: 'open'}};
+    h.end = cut;
+    scenes.splice(1, 0, rest);
+  }
+  // the closing card needs room to read, and the scene before it must not shrink to nothing
+  const last = scenes[scenes.length - 1];
+  if (scenes.length > 1 && last.type === 'cta' && last.end - last.start < 3) {
+    const start = +(last.end - 3).toFixed(2);
+    if (start > scenes[scenes.length - 2].start + 1) {
+      scenes[scenes.length - 2].end = start;
+      last.start = start;
+    }
+  }
+  if (scenes.length > 2) {
+    const prev = scenes[scenes.length - 2];
+    if (prev.end - prev.start < 2.5) {
+      const pp = scenes[scenes.length - 3];
+      pp.end = prev.end;
+      scenes.splice(scenes.length - 2, 1);
+    }
+  }
   return {scenes};
 };

@@ -319,6 +319,108 @@ export const heuristicPlan = (words = [], duration = 30) => {
   return plan;
 };
 
+
+/** Deterministic planner, no model at all. It runs when every model is down (429, no key,
+ *  no credit) so the build never dies and the cut is never random:
+ *  - when the user sent a script with timings, one beat per segment, in his order;
+ *  - a sentence is never cut in half and a short segment is grouped with its neighbour
+ *    until a card can hold it (a card under 2.5s never finishes its entrance);
+ *  - the first card is the title only, the closing card is the cta;
+ *  - the card carries that beat's own words, nothing added.
+ */
+export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '', title = ''} = {}) => {
+  const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+  const wordsOf = (s) => clean(s).split(' ').filter(Boolean);
+  let beats = [];
+  if (Array.isArray(segments) && segments.length) {
+    beats = segments
+      .map((s) => ({start: Number(s.start) || 0, end: Number(s.end) || 0, text: clean(s.text)}))
+      .filter((b) => b.text && b.end > b.start);
+  } else {
+    const source = clean(knownText) || (Array.isArray(words) ? words.map((w) => w.w).join(' ') : '');
+    if (!source) return null;
+    const parts = source.split(/(?<=[.!؟])\s+/).map((t) => t.trim()).filter(Boolean);
+    const total = parts.reduce((n, p) => n + wordsOf(p).length, 0) || 1;
+    const span = Number(duration) > 0 ? Number(duration) : total * 0.45;
+    let cursor = 0;
+    beats = parts.map((text, i) => {
+      const start = cursor;
+      cursor += (span * wordsOf(text).length) / total;
+      return {start: +start.toFixed(2), end: +(i === parts.length - 1 ? span : cursor).toFixed(2), text};
+    });
+  }
+  if (!beats.length) return null;
+  const tail = beats.length > 1 ? beats[beats.length - 1] : null;
+  const head = tail ? beats.slice(0, -1) : beats;
+  const grouped = [];
+  let cur = null;
+  for (const b of head) {
+    if (!cur) cur = {...b};
+    else {
+      cur.end = b.end;
+      cur.text = `${cur.text} ${b.text}`.trim();
+    }
+    if (cur.end - cur.start >= 2.5) {
+      grouped.push(cur);
+      cur = null;
+    }
+  }
+  if (cur) {
+    if (grouped.length) grouped[grouped.length - 1].end = cur.end;
+    else grouped.push(cur);
+  }
+  if (tail) grouped.push(tail);
+  const list = grouped;
+  const CYCLE = ['quote', 'bullets'];
+  const scenes = list.map((b, i) => {
+    const ws = wordsOf(b.text);
+    if (i === 0) {
+      return {type: 'hook', start: b.start, end: b.end, data: {text: clean(title) || ws.slice(0, 8).join(' '), highlight: ''}};
+    }
+    if (list.length > 2 && i === list.length - 1) {
+      return {type: 'cta', start: b.start, end: b.end, data: {title: '', cta: 'تابع للمزيد'}};
+    }
+    let type = CYCLE[(i - 1) % CYCLE.length];
+    if (type === 'bullets' && ws.length < 6) type = 'quote';
+    if (type === 'bullets') {
+      const size = Math.ceil(ws.length / 3);
+      const items = [];
+      for (let k = 0; k < ws.length; k += size) items.push(ws.slice(k, k + size).join(' '));
+      return {type: 'bullets', start: b.start, end: b.end, data: {title: '', items: items.slice(0, 3)}};
+    }
+    return {type: 'quote', start: b.start, end: b.end, data: {text: b.text, source: ''}};
+  });
+  // the opening card is the title only, never a twelve-second title card
+  if (scenes.length && scenes[0].end - scenes[0].start > 4) {
+    const h = scenes[0];
+    const cut = +(h.start + 3.5).toFixed(2);
+    const rest = {type: 'quote', start: cut, end: h.end, data: {text: list[0].text, source: ''}};
+    h.end = cut;
+    scenes.splice(1, 0, rest);
+  }
+  // the closing card needs room to read
+  const last = scenes[scenes.length - 1];
+  if (scenes.length > 1 && last.type === 'cta' && last.end - last.start < 3) {
+    const start = +(last.end - 3).toFixed(2);
+    if (start > scenes[scenes.length - 2].start + 1) {
+      scenes[scenes.length - 2].end = start;
+      last.start = start;
+    }
+  }
+  // the cta clamp can leave the scene before it too short to read: fold it backwards
+  if (scenes.length > 2) {
+    const prev = scenes[scenes.length - 2];
+    if (prev.end - prev.start < 2.5) {
+      const pp = scenes[scenes.length - 3];
+      pp.end = prev.end;
+      scenes.splice(scenes.length - 2, 1);
+    }
+  }
+  const text = (Array.isArray(words) && words.length ? words.map((w) => w.w).join(' ') : list.map((b) => b.text).join(' '));
+  const iconsAssigned = assignIcons({scenes}, text);
+  return {scenes, iconsAssigned};
+};
+
 const LIBRARY_WITH_CONCEPTS = () => LIBRARY.replace('CONCEPT_LIST_PLACEHOLDER', CONCEPTS.join('، '));
 
 const FREE_FALLBACKS = (process.env.PLAN_FALLBACKS ?? 'nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-31b-it:free')

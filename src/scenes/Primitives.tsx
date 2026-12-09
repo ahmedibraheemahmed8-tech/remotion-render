@@ -13,8 +13,9 @@ import {quoteSize} from '../engine/size';
 
 type Base = {data: any; start: number; end: number};
 
-const enter = (frame: number, fps: number, delay = 0) =>
-  spring({frame: frame - delay, fps, config: {damping: 15, stiffness: 120}});
+// hard cut: every card, title and row is fully drawn on the scene's first frame, so a cut
+// never leaves a dim or empty frame (and the previous scene can never show through)
+const enter = (_frame: number, _fps: number, _delay = 0) => 1;
 
 /** Title block shared by most scenes. */
 const Title: React.FC<{text: string; highlight?: string; size?: number; at?: number}> = ({
