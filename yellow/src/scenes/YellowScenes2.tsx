@@ -147,7 +147,8 @@ export const CloseupScene: React.FC<{scene: YScene; words: Word[]; index: number
             expression={expressionOf(scene)}
             pose={poseOf(scene)}
             seed={index + 4}
-            width={640}
+            // more chips need a smaller head, or the third one lands on his face
+            width={chips.length >= 3 ? 540 : chips.length === 2 ? 600 : 660}
             words={words}
           />
         </Pop>
@@ -337,7 +338,10 @@ export const VerseScene: React.FC<{scene: YScene; words: Word[]; index: number}>
             style={{
               fontFamily: quran ? FONT.quran : FONT.display,
               fontWeight: quran ? 400 : 800,
-              fontSize: quran ? 118 : 104,
+              // a long quotation needs a smaller face than a four-word one
+              fontSize:
+                (text.length > 90 ? 58 : text.length > 60 ? 74 : text.length > 34 ? 96 : quran ? 118 : 104) *
+                (quran ? 1 : 1),
               lineHeight: quran ? 1.85 : 1.45,
               color: C.ink,
               direction: 'rtl',

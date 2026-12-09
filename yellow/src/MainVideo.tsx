@@ -28,9 +28,11 @@ const SceneFrame: React.FC<{index: number; durationInFrames: number; children: R
   const zoom = 1.015 + 0.055 * p;
   const dx = (index % 2 === 0 ? -1 : 1) * (6 + 12 * p);
   const dy = -4 - 14 * p;
+  // the fade finishes a frame before the scene ends, so the old character is fully gone
+  // on the cut and can never stand next to the next scene's character
   const opacity = interpolate(
     frame,
-    [0, 9, Math.max(10, durationInFrames - 9), durationInFrames],
+    [0, 6, Math.max(7, durationInFrames - 5), Math.max(8, durationInFrames - 1)],
     [0, 1, 1, 0],
     {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'},
   );

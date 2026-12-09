@@ -246,3 +246,115 @@ Return the JSON scene plan now.`;
   }
   throw lastErr;
 };
+
+/** The deterministic planner: no model, no key, no network.
+ *
+ *  Rules it must never break (they are what made a video look broken):
+ *  - the timing comes from the transcript segments, so each segment is one scene and a
+ *    sentence is never cut in the middle;
+ *  - the card carries that segment's own words, exactly, nothing added;
+ *  - the first card is the title only;
+ *  - the bottom caption is the segment text itself.
+ */
+const RULE_CYCLE = ['talk', 'closeup', 'list', 'word', 'split', 'verse', 'talk', 'closeup'];
+const wordList = (s) => String(s || '').trim().split(/\s+/).filter(Boolean);
+const hasTashkeel = (s) => {
+  const marks = (String(s).match(/[\u064B-\u0652\u0670]/g) || []).length;
+  const letters = (String(s).match(/[\u0621-\u064A]/g) || []).length;
+  return marks >= 6 && marks / Math.max(1, letters) > 0.2;
+};
+/** split into n chips, never leaving a one-word chip behind */
+const chips = (ws, n) => {
+  if (ws.length < n * 2) return null;
+  const size = Math.ceil(ws.length / n);
+  const out = [];
+  for (let i = 0; i < ws.length; i += size) out.push(ws.slice(i, i + size).join(' '));
+  return out.every((c) => wordList(c).length >= 2) ? out : null;
+};
+
+export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '', title = ''} = {}) => {
+  let beats = [];
+  if (Array.isArray(segments) && segments.length) {
+    beats = segments
+      .map((s) => ({start: Number(s.start) || 0, end: Number(s.end) || 0, text: String(s.text || '').trim()}))
+      .filter((b) => b.text && b.end > b.start);
+  } else {
+    const source = String(knownText || '').trim() ||
+      (Array.isArray(words) && words.length ? words.map((w) => w.w).join(' ') : '');
+    if (!source) return null;
+    const parts = source.split(/(?<=[.!؟])\s+/).map((t) => t.trim()).filter(Boolean);
+    const total = parts.reduce((n, p) => n + wordList(p).length, 0) || 1;
+    const span = Number(duration) > 0 ? Number(duration) : total * 0.45;
+    let cursor = 0;
+    beats = parts.map((text, i) => {
+      const start = cursor;
+      cursor += (span * wordList(text).length) / total;
+      return {start: +start.toFixed(2), end: +(i === parts.length - 1 ? span : cursor).toFixed(2), text};
+    });
+  }
+  if (!beats.length) return null;
+  // the parent's timings come as short segments (2s, 1.5s). A card that short never
+  // finishes its entrance, so consecutive segments are grouped until the beat can hold one.
+  // The closing segment stays on its own: the cta card is the last thing on screen.
+  const tail = beats.length > 1 ? beats[beats.length - 1] : null;
+  const head = tail ? beats.slice(0, -1) : beats;
+  const grouped = [];
+  let cur = null;
+  for (const b of head) {
+    if (!cur) cur = {...b};
+    else {
+      cur.end = b.end;
+      cur.text = `${cur.text} ${b.text}`.trim();
+    }
+    if (cur.end - cur.start >= 2.5) {
+      grouped.push(cur);
+      cur = null;
+    }
+  }
+  if (cur) {
+    if (grouped.length) grouped[grouped.length - 1].end = cur.end;
+    else grouped.push(cur);
+  }
+  if (tail) {
+    const prev = grouped[grouped.length - 1];
+    if (tail.end - tail.start > 6 && prev) {
+      const start = +(tail.end - 5.5).toFixed(2);
+      prev.end = start;
+      grouped.push({start, end: tail.end, text: tail.text});
+    } else {
+      grouped.push(tail);
+    }
+  }
+  beats = grouped;
+
+  const scenes = [];
+  beats.forEach((b, i) => {
+    const ws = wordList(b.text);
+    let type;
+    if (i === 0) type = 'hook';
+    else if (i === beats.length - 1) type = 'cta';
+    else type = RULE_CYCLE[(i - 1) % RULE_CYCLE.length];
+    if (type === 'verse' && !hasTashkeel(b.text)) type = 'talk';
+    if (i > 0 && i < beats.length - 1 && hasTashkeel(b.text)) type = 'verse';
+    if (type === 'list' && !chips(ws, 3)) type = 'talk';
+    if (type === 'split' && !chips(ws, 2)) type = 'talk';
+    if (type === 'word' && ws.length > 5) type = 'talk';
+    const prev = scenes[scenes.length - 1];
+    if (prev && prev.type === type) type = type === 'talk' ? 'closeup' : 'talk';
+
+    const data = {text: b.text, expression: i === 0 ? 'serious' : 'neutral', pose: i % 2 ? 'open' : 'point'};
+    const kw = longestWord(b.text);
+    if (kw) data.keyword = kw;
+    if (type === 'hook' && String(title).trim()) data.text = String(title).trim();
+    if (type === 'word') data.word = ws.slice(0, 3).join(' ');
+    if (type === 'list') data.items = chips(ws, 3) || [];
+    if (type === 'split') {
+      const two = chips(ws, 2) || [];
+      data.left = two[0] || '';
+      data.right = two[1] || '';
+    }
+    if (type === 'cta') data.cta = 'تابع للمزيد';
+    scenes.push({type, start: b.start, end: b.end, data});
+  });
+  return {scenes};
+};

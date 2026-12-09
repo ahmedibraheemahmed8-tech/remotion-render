@@ -9,7 +9,7 @@ import {renderChunked} from './lib/renderChunks.mjs';
 
 // must match FPS in src/design/tokens.ts
 const FPS = 30;
-import {makePlan, heuristicPlan, DEFAULT_PLAN_MODEL} from './lib/planYellow.mjs';
+import {makePlan, heuristicPlan, rulePlan, DEFAULT_PLAN_MODEL} from './lib/planYellow.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, def = null) => {
@@ -150,11 +150,29 @@ const main = async () => {
       fs.writeFileSync(planFile, JSON.stringify(plan, null, 2));
       log(`plan saved (${res.mode})`);
     } catch (e) {
-      // no key, no credit, or every model down: never fail the build, fall back to the
-      // local heuristic plan (still with library drawings) and say so out loud
-      log(`smart plan failed (${String(e.message).slice(0, 160)}) -> heuristic plan with library drawings`);
-      const hp = heuristicPlan(transcript.words, transcript.duration);
-      plan = {model: 'heuristic-fallback', plan: hp};
+      // no key, no credit, a 429, or every model down: never fail the build. The rule
+      // planner cuts the speaker's own text into beats and rotates the scene types, so the
+      // video still comes out varied without any model at all.
+      log(`smart plan failed (${String(e.message).slice(0, 160)}) -> rule planner`);
+      const title = String(knownText || '')
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean)[0] || '';
+      const rp = rulePlan({
+        segments: transcript.segments,
+        words: transcript.words,
+        duration: transcript.duration,
+        knownText,
+        title,
+      });
+      if (rp) {
+        plan = {model: 'rule-plan', plan: rp};
+        log(`rule plan: ${rp.scenes.length} scenes (${rp.scenes.map((s) => s.type).join(' / ')})`);
+      } else {
+        log('rule planner had no text -> heuristic plan with library drawings');
+        const hp = heuristicPlan(transcript.words, transcript.duration);
+        plan = {model: 'heuristic-fallback', plan: hp};
+      }
       fs.writeFileSync(planFile, JSON.stringify(plan, null, 2));
     }
   }

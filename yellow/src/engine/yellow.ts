@@ -55,6 +55,31 @@ export const normalizeYellowScenes = (raw: any, words: Word[], duration: number)
     out.push({type: 'hook', start: 0, end: Math.min(3, duration), data: {}});
     out.push({type: 'talk', start: Math.min(3, duration), end: duration, data: {}});
   }
+  // a scene shorter than 2.5s never finishes its entrance: the card is still fading in
+  // when the scene cuts, so it reads as a grey flash. Fold it into the scene beside it.
+  const minSpan = (s: YScene) => (s.type === 'cta' || s.type === 'hook' ? 2 : 2.5);
+  for (let i = 0; i < out.length; ) {
+    if (out.length > 1 && out[i].end - out[i].start < minSpan(out[i])) {
+      const prev = i > 0 ? out[i - 1] : null;
+      const roomy = prev && prev.type !== 'hook' && prev.type !== 'cta' && prev.end - prev.start < 7;
+      if (roomy) {
+        prev.end = out[i].end;
+        out.splice(i, 1);
+        continue;
+      }
+      if (i + 1 < out.length) {
+        out[i + 1].start = out[i].start;
+        out.splice(i, 1);
+        continue;
+      }
+      if (prev) {
+        prev.end = out[i].end;
+        out.splice(i, 1);
+        continue;
+      }
+    }
+    i++;
+  }
   // no gaps and no overlaps: each scene ends where the next one starts
   for (let i = 0; i < out.length; i++) {
     if (i > 0) out[i].start = out[i - 1].end;
