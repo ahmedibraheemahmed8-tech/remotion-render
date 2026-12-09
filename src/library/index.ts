@@ -68,7 +68,7 @@ const norm = (s: string) =>
     .replace(/ى/g, 'ي')
     .replace(/ة/g, 'ه');
 
-const BAD_TOKENS = new Set('lion camel paw gavel city tongue lips lip mouth snake crab bat plane airplane bomb bombing squad carpet cube cubes scan meter eye eyes ear tooth teeth skull gun sword bullet tank missile rocket jet spider scorpion shark wolf pig dog worm blood knife axe zombie vampire devil demon alien robot clown mask beard face head kiss beer wine cigar pill syringe dice poker biceps muscle fist'.split(' '));
+const BAD_TOKENS = new Set('speech lion camel paw gavel city tongue lips lip mouth snake crab bat plane airplane bomb bombing squad carpet cube cubes scan meter eye eyes ear tooth teeth skull gun sword bullet tank missile rocket jet spider scorpion shark wolf pig dog worm blood knife axe zombie vampire devil demon alien robot clown mask beard face head kiss beer wine cigar pill syringe dice poker biceps muscle fist'.split(' '));
 const isBadArt = (id) => String(id).split('-').some((t) => BAD_TOKENS.has(t));
 const INDEX = ICONS.filter((i) => !HUMAN_BLOCK.has(i.id) && !isBadArt(i.id)).map((i) => ({
   id: i.id,

@@ -35,7 +35,7 @@ const SceneFrame: React.FC<{index: number; durationInFrames: number; children: R
   );
 };
 
-export const MainVideo: React.FC<YellowProps> = ({audio, words, scenes}) => {
+export const MainVideo: React.FC<YellowProps> = ({audio, words, scenes, cueCaptions}: any) => {
   useFonts();
   const keywords = (scenes || []).map((s) => String(s.data?.keyword || '')).filter(Boolean);
   return (
@@ -54,7 +54,7 @@ export const MainVideo: React.FC<YellowProps> = ({audio, words, scenes}) => {
           </Sequence>
         );
       })}
-      <PaperCaption words={words} keywords={keywords} />
+      <PaperCaption words={words} keywords={keywords} scenes={scenes} cueCaptions={!!cueCaptions} />
     </AbsoluteFill>
   );
 };

@@ -44,7 +44,7 @@ const HUMAN_BLOCK = new Set([
   'tb-grave-2', 'gi-pope-crown', 'gi-pilgrim-hat', 'gi-hospital', 'tb-building-hospital',
   'gi-healing-shield', 'gi-mute', 'gi-wax-seal', 'gi-grave-flowers',
 ]);
-const BAD_TOKENS = new Set('lion camel paw gavel city tongue lips lip mouth snake crab bat plane airplane bomb bombing squad carpet cube cubes scan meter eye eyes ear tooth teeth skull gun sword bullet tank missile rocket jet spider scorpion shark wolf pig dog worm blood knife axe zombie vampire devil demon alien robot clown mask beard face head kiss beer wine cigar pill syringe dice poker biceps muscle fist'.split(' '));
+const BAD_TOKENS = new Set('speech lion camel paw gavel city tongue lips lip mouth snake crab bat plane airplane bomb bombing squad carpet cube cubes scan meter eye eyes ear tooth teeth skull gun sword bullet tank missile rocket jet spider scorpion shark wolf pig dog worm blood knife axe zombie vampire devil demon alien robot clown mask beard face head kiss beer wine cigar pill syringe dice poker biceps muscle fist'.split(' '));
 const isBadArt = (id) => String(id).split('-').some((t) => BAD_TOKENS.has(t));
 const LIB_OK = LIB.filter((i) => !HUMAN_BLOCK.has(i.id) && !isBadArt(i.id));
 const CONCEPTS = [...new Set(LIB_OK.map((i) => i.ar))];
@@ -434,7 +434,11 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
   if (strict) {
     scenes[0].start = 0;
     if (Number(duration) > scenes[scenes.length - 1].end) scenes[scenes.length - 1].end = Number(duration);
-    for (const sc of scenes) sc.locked = true;
+    for (const sc of scenes) {
+      sc.locked = true;
+      const d = sc.data || {};
+      d.cue = String(d.text || d.title || '').trim();
+    }
   }
   const iconsAssigned = assignIcons({scenes}, text, strict);
   return {scenes, iconsAssigned};

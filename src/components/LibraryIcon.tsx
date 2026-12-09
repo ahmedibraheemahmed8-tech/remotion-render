@@ -19,14 +19,14 @@ export const LibraryIcon: React.FC<{name: string; size?: number; delay?: number}
   const strokeW = vbW > 100 ? 16 : 2;
   return (
     <div style={{display: 'flex', justifyContent: 'center', transform: `translateY(${float}px)`}}>
-      <svg width={size} height={size} viewBox={icon.vb} fill="none">
+      <svg width={size} height={size} viewBox={icon.vb} fill="none" style={{overflow: 'visible'}}>
         <defs>
           <linearGradient id="lib-grad" gradientUnits="objectBoundingBox" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#FCD34D" />
             <stop offset="55%" stopColor={C.amber} />
             <stop offset="100%" stopColor={C.active} />
           </linearGradient>
-          <filter id="lib-glow" x="-30%" y="-30%" width="160%" height="160%">
+          <filter id="lib-glow" filterUnits="userSpaceOnUse" x={-vbW} y={-vbW} width={vbW * 3} height={vbW * 3}>
             <feGaussianBlur stdDeviation={vbW > 100 ? 9 : 0.6} result="b" />
             <feMerge>
               <feMergeNode in="b" />

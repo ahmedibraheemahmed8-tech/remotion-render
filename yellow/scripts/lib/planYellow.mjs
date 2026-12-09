@@ -365,7 +365,10 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
   if (strict) {
     scenes[0].start = 0;
     if (Number(duration) > scenes[scenes.length - 1].end) scenes[scenes.length - 1].end = Number(duration);
-    for (const sc of scenes) sc.locked = true;
+    for (const sc of scenes) {
+      sc.locked = true;
+      sc.data.cue = String(sc.data.text || '').trim();
+    }
     return {scenes};
   }
   if (scenes.length && scenes[0].end - scenes[0].start > 4) {

@@ -8,7 +8,7 @@ import {FONT_FACES} from './styles/fontFaces';
 import {VideoProps, s2f} from './engine/timeline';
 import {SceneRenderer} from './engine/SceneRenderer';
 
-export const MainVideo: React.FC<VideoProps> = ({audio, words, scenes}) => {
+export const MainVideo: React.FC<VideoProps> = ({audio, words, scenes, cueCaptions}) => {
   useFonts();
   return (
     <AbsoluteFill style={{backgroundColor: C.bgEdge}}>
@@ -24,7 +24,7 @@ export const MainVideo: React.FC<VideoProps> = ({audio, words, scenes}) => {
           </Sequence>
         );
       })}
-      <Caption words={words} />
+      <Caption words={words} scenes={scenes} cueCaptions={!!cueCaptions} />
     </AbsoluteFill>
   );
 };

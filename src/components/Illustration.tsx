@@ -379,7 +379,7 @@ export const Illustration: React.FC<{name?: string; size?: number; delay?: numbe
   if (!shape) return null;
   return (
     <div style={{display: 'flex', justifyContent: 'center', transform: `translateY(${float}px)`}}>
-      <svg width={size} height={size} viewBox="0 0 200 200" fill="none">
+      <svg width={size} height={size} viewBox="0 0 200 200" fill="none" style={{overflow: 'visible'}}>
         <defs>
           <linearGradient id="ill-grad" gradientUnits="userSpaceOnUse" x1="24" y1="16" x2="176" y2="186">
             <stop offset="0%" stopColor="#FCD34D" />
@@ -390,7 +390,7 @@ export const Illustration: React.FC<{name?: string; size?: number; delay?: numbe
             <stop offset="0%" stopColor="#FBBF24" stopOpacity="0.26" />
             <stop offset="100%" stopColor={C.active} stopOpacity="0.05" />
           </linearGradient>
-          <filter id="ill-glow" x="-40%" y="-40%" width="180%" height="180%">
+          <filter id="ill-glow" filterUnits="userSpaceOnUse" x={-200} y={-200} width={600} height={600}>
             <feGaussianBlur stdDeviation="5" result="b" />
             <feMerge>
               <feMergeNode in="b" />

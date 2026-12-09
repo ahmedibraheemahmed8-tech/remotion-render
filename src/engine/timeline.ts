@@ -28,6 +28,7 @@ export type VideoProps = {
   duration: number;
   words: Word[];
   scenes: Scene[];
+  cueCaptions?: boolean;
   meta?: {source?: string; sttModel?: string; planModel?: string};
 };
 

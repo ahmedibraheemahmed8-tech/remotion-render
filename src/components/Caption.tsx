@@ -3,11 +3,46 @@ import {interpolate, spring, useCurrentFrame, useVideoConfig} from 'remotion';
 import {C, FONT} from '../design/tokens';
 import {captionGroups, Word} from '../engine/timeline';
 
-export const Caption: React.FC<{words: Word[]; bottom?: number}> = ({words, bottom = 230}) => {
+export const Caption: React.FC<{words: Word[]; scenes?: any[]; cueCaptions?: boolean; bottom?: number}> = ({words, scenes = [], cueCaptions = false, bottom = 230}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const t = frame / fps;
   const groups = useMemo(() => captionGroups(words), [words]);
+
+  // user-supplied SRT: the caption IS the cue, shown over exactly the scene's own interval
+  // (same start, same end, same text as the card). No word grouping, no offset, no hold.
+  const cueScenes = scenes;
+  if (cueCaptions && cueScenes.length) {
+    const sc = cueScenes.find((x) => frame >= Math.round(x.start * fps) && frame < Math.round(x.end * fps));
+    if (!sc) return null;
+    const txt = String(sc.data.cue || sc.data.text || sc.data.title || '').trim();
+    if (!txt) return null;
+    const HKc = /[\u064B-\u0652]/g;
+    const quran = (txt.match(HKc) || []).length >= 6;
+    const size = txt.length > 70 ? 40 : txt.length > 45 ? 46 : 54;
+    return (
+      <div style={{position: 'absolute', bottom, left: 60, right: 60, display: 'flex', justifyContent: 'center'}}>
+        <div
+          style={{
+            background: C.pill,
+            borderRadius: 64,
+            padding: '26px 42px',
+            boxShadow: '0 24px 60px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.8)',
+            direction: 'rtl',
+            maxWidth: 940,
+            textAlign: 'center',
+            fontFamily: quran ? "'Amiri Quran', 'Cairo', serif" : FONT.body,
+            fontWeight: quran ? 400 : 700,
+            fontSize: size,
+            lineHeight: 1.5,
+            color: C.ink,
+          }}
+        >
+          {txt}
+        </div>
+      </div>
+    );
+  }
 
   if (!groups.length) return null;
 

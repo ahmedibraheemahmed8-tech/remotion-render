@@ -12,17 +12,41 @@ const strip = (s: string) =>
     .replace(/[^\u0600-\u06FF\s]/g, '')
     .trim();
 
-export const PaperCaption: React.FC<{words: Word[]; keywords?: string[]}> = ({words, keywords = []}) => {
+export const PaperCaption: React.FC<{words: Word[]; keywords?: string[]; scenes?: any[]; cueCaptions?: boolean}> = ({words, keywords = [], scenes = [], cueCaptions = false}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const t = frame / fps;
-  const groups = useMemo(() => captionGroups(words, 4), [words]);
+  const groups = useMemo(() => {
+    if (cueCaptions && scenes.length) {
+      // SRT mode: one caption per cue, over exactly the scene's own interval
+      return scenes.map((sc: any) => {
+        const txt = String((sc.data && (sc.data.cue || sc.data.text)) || '').trim();
+        const ws = txt.split(/\s+/).filter(Boolean);
+        const tot = ws.reduce((n: number, w: string) => n + Math.max(1, w.length), 0) || 1;
+        let c = sc.start;
+        const span = sc.end - sc.start;
+        return {
+          start: sc.start,
+          end: sc.end,
+          words: ws.map((w: string) => {
+            const e = c + (span * Math.max(1, w.length)) / tot;
+            const o = {w, s: c, e};
+            c = e;
+            return o;
+          }),
+        };
+      });
+    }
+    return captionGroups(words, 4);
+  }, [words, cueCaptions, scenes]);
   const keys = useMemo(() => new Set(keywords.map(strip).filter(Boolean)), [keywords.join('|')]);
 
   if (!groups.length) return null;
 
-  let gi = groups.findIndex((g) => t >= g.start - 0.08 && t <= g.end + 0.4);
-  if (gi < 0) {
+  let gi = cueCaptions
+    ? groups.findIndex((g) => frame >= Math.round(g.start * fps) && frame < Math.round(g.end * fps))
+    : groups.findIndex((g) => t >= g.start - 0.08 && t <= g.end + 0.4);
+  if (gi < 0 && !cueCaptions) {
     for (let i = groups.length - 1; i >= 0; i--) {
       if (t > groups[i].end) {
         if (t - groups[i].end < 0.4) gi = i;
