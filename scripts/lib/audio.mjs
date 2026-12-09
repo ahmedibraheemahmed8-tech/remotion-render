@@ -46,7 +46,9 @@ export const extractAudio = async (input, outBase) => {
 
 /** md5 of the decoded audio stream, to prove the rendered file keeps the original sound. */
 export const audioFingerprint = async (file) => {
-  const {stdout} = await run(FFMPEG, ['-v', 'error', '-i', file, '-map', '0:a:0', '-c:a', 'pcm_s16le', '-f', 'md5', '-']);
+  // md5 over the encoded audio stream itself (no decoding), so an mp3 stream copied into an mp4
+  // hashes the same as the mp3 source. Decoding first made identical audio look different.
+  const {stdout} = await run(FFMPEG, ['-v', 'error', '-i', file, '-map', '0:a:0', '-c', 'copy', '-f', 'md5', '-']);
   return stdout.trim().split('=').pop();
 };
 

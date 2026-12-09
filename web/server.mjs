@@ -233,15 +233,15 @@ function render(s){
     phint.textContent='الفيديو جاهز';
     if(lastSlug!==s.slug){
       lastSlug=s.slug;
-      const v='/video?t='+Date.now();
+      const v='/video?slug='+s.slug+'&t='+Date.now();
       outcard.hidden=false;
       out.innerHTML='<video controls playsinline preload="metadata" src="'+v+'"></video>'
         +'<div class="row">'
-        +'<a class="btn" href="/download?t='+Date.now()+'" download="montage.mp4">تنزيل الفيديو</a>'
+        +'<a class="btn" href="/download?slug='+s.slug+'&t='+Date.now()+'" download="montage.mp4">تنزيل الفيديو</a>'
         +'<a class="btn ghost" href="'+v+'" target="_blank" rel="noopener">افتح الفيديو</a>'
         +'</div>'
         +'<div class="hint">لو التنزيل ما اشتغلش على الموبايل: اضغط «افتح الفيديو» وبعدين ضغطة طويلة على الفيديو ← حفظ.</div>';
-      sdl.href='/download?t='+Date.now();
+      sdl.href='/download?slug='+s.slug+'&t='+Date.now();
       sopen.href=v;
       showSticky(true);
       outcard.scrollIntoView({behavior:'smooth',block:'start'});
@@ -326,11 +326,23 @@ const startJob = (inputPath, slug, scriptPath) => {
   });
 };
 
-// Serve the finished mp4. inline=player for the <video> tag, attachment for downloads.
-const serveVideo = (req, res, asAttachment) => {
-  if (!state.outFile || !fs.existsSync(state.outFile)) return send(res, 404, 'text/plain; charset=utf-8', 'لا يوجد فيديو بعد');
-  const size = fs.statSync(state.outFile).size;
-  const name = `montage-${state.slug || 'video'}.mp4`;
+// Serve a finished mp4. The page passes ?slug=<slug>, so a render stays downloadable even after a
+// newer run has taken over the shared state (that reset used to turn finished downloads into 404s).
+const outFor = (slug) => {
+  if (slug) {
+    const f = path.join(ROOT, 'out', `${slug}.mp4`);
+    if (fs.existsSync(f)) return {file: f, slug};
+  }
+  if (state.outFile && fs.existsSync(state.outFile)) return {file: state.outFile, slug: state.slug};
+  return null;
+};
+
+// inline=player for the <video> tag, attachment for downloads.
+const serveVideo = (req, res, asAttachment, wantSlug) => {
+  const hit = outFor(wantSlug);
+  if (!hit) return send(res, 404, 'text/plain; charset=utf-8', 'لا يوجد فيديو بعد');
+  const size = fs.statSync(hit.file).size;
+  const name = `montage-${hit.slug || 'video'}.mp4`;
   const headers = {
     'Content-Type': 'video/mp4',
     'Accept-Ranges': 'bytes',
@@ -344,13 +356,13 @@ const serveVideo = (req, res, asAttachment) => {
     const end = m && m[2] ? Number(m[2]) : size - 1;
     if (start >= size) return send(res, 416, 'text/plain', 'range not satisfiable', {'Content-Range': `bytes */${size}`});
     res.writeHead(206, {...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1});
-    return fs.createReadStream(state.outFile, {start, end}).pipe(res);
+    return fs.createReadStream(hit.file, {start, end}).pipe(res);
   }
   res.writeHead(200, {...headers, 'Content-Length': size});
   if (req.method === 'HEAD') return res.end();
-  const stream = fs.createReadStream(state.outFile);
-  if (asAttachment) res.on('finish', () => scheduleWipe(2 * 60 * 1000, state.slug));
-  return stream.pipe(res);
+  // no 2-minute wipe after a download any more: the user may download twice, or open the link on a
+  // phone after the desktop. The 45-minute rule still removes everything.
+  return fs.createReadStream(hit.file).pipe(res);
 };
 
 // Opening the page starts from an empty slate: a finished or failed run is forgotten so nobody
@@ -375,8 +387,8 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, 'application/json', JSON.stringify({ok: true, phase: state.phase}));
   if (req.method === 'GET' && url.pathname === '/status') return send(res, 200, 'application/json', JSON.stringify(state));
-  if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/video') return serveVideo(req, res, false);
-  if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/download') return serveVideo(req, res, true);
+  if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/video') return serveVideo(req, res, false, url.searchParams.get('slug'));
+  if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/download') return serveVideo(req, res, true, url.searchParams.get('slug'));
   if (req.method === 'POST' && url.pathname === '/script') {
     if (state.phase === 'running') return send(res, 409, 'application/json', JSON.stringify({error: 'شغل شغال بالفعل'}));
     const id = 'script-' + Date.now().toString(36);
