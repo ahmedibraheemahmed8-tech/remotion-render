@@ -7,6 +7,11 @@ import {fileURLToPath} from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = process.env.PORT || 7860;
+// A third instance of the same engine (poetry) runs from this same file: the title, the
+// subtitle and the extra build flags come from the environment, so nothing forks.
+const APP_TITLE = process.env.APP_TITLE || 'أداة المونتاج';
+const APP_SUB = process.env.APP_SUB || 'ارفع فيديو، والأداة تسحب الصوت، تفرّغه بكلماته وتوقيتاته، تبني المشاهد، وتطلعلك فيديو بنفس الستايل.';
+const BUILD_FLAGS = (process.env.BUILD_FLAGS || '').trim().split(/\s+/).filter(Boolean);
 const UPLOADS = path.join(ROOT, 'projects', 'uploads');
 fs.mkdirSync(UPLOADS, {recursive: true});
 // Direct-download shelf: a file dropped in this folder is served at /files/<name>?k=... as-is,
@@ -81,7 +86,7 @@ const locked = (res) => send(res, 401, 'text/html; charset=utf-8',
   '<h2>اللينك ناقص</h2><p style="color:#9db0d0">افتح اللينك كامل بالكود اللي اتبعتلك.</p></body></html>');
 
 const html = () => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1220"><title>أداة المونتاج</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1220"><title>${APP_TITLE}</title>
 <style>
 :root{--bg:#0b1220;--card:#121a2b;--line:#22314d;--gold:#f4d58d;--txt:#e8eefc;--dim:#9db0d0;--ok:#59d49a;--bad:#ff8b8b;--glow:rgba(244,213,141,.35)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -158,8 +163,8 @@ video{width:100%;border-radius:16px;margin-top:14px;background:#000;animation:ri
 <div class="aura" aria-hidden="true"></div>
 <div class="wrap">
 <div class="head">
-  <h1>أداة المونتاج</h1>
-  <p class="sub">ارفع فيديو، والأداة تسحب الصوت، تفرّغه بكلماته وتوقيتاته، تبني المشاهد، وتطلعلك فيديو بنفس الستايل.</p>
+  <h1>${APP_TITLE}</h1>
+  <p class="sub">${APP_SUB}</p>
 </div>
 <div class="card">
   <div class="badge" id="st">جاهز</div>
@@ -342,7 +347,7 @@ const scheduleWipe = (ms, slug) => {
 
 const startJob = (inputPath, slug, scriptPath, srtPath) => {
   state = {phase: 'running', slug, log: [], progress: 4, startedAt: Date.now(), endedAt: null, outFile: null, scriptFile: scriptPath || null};
-  const args = ['scripts/build.mjs', '--input', inputPath, '--slug', slug];
+  const args = ['scripts/build.mjs', '--input', inputPath, '--slug', slug, ...BUILD_FLAGS];
   if (srtPath && fs.existsSync(srtPath)) args.push('--srt', srtPath);
   else if (scriptPath && fs.existsSync(scriptPath)) args.push('--text-file', scriptPath);
   if (!process.env.OPENROUTER_API_KEY) args.push('--heuristic');

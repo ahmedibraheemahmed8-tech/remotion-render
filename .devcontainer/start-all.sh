@@ -23,11 +23,27 @@ rm -rf yellow/out yellow/projects yellow/public/projects
 if [ -f yellow/web/server.mjs ]; then
   ( cd yellow && PORT=7861 nohup node web/server.mjs > /tmp/yellow-web.log 2>&1 & )
 fi
+# --- «شعر» (poetry) on 7862: same engine, poetry project + poetry build flags ---
+# The poetry project folder is NOT in this public repo (it stays in its own private repo);
+# it is unzipped onto the codespace at poetry/. web/server.mjs is copied from the root copy
+# so all three instances run the same server code.
+if [ -f poetry/package.json ]; then
+  mkdir -p poetry/web && cp -f web/server.mjs poetry/web/server.mjs
+  rm -rf poetry/out poetry/projects poetry/public/projects
+  ( cd poetry && PORT=7862 \
+      MONTAGE_KEY="$(cat /workspaces/.montage-key 2>/dev/null)" \
+      BUILD_FLAGS=--poetry \
+      APP_TITLE="«شعر» — استوديو الشعر" \
+      APP_SUB="ارفع مقطع صوتي لقصيدة (وملف SRT لو عندك) والأداة تطلعلك فيديو شعري: كل كلمة في البيت تظهر وقت نطقها، ورسمة لكل بيت حسب معناه." \
+      FILES_DIR=/workspaces/remotion-render/files \
+      nohup node web/server.mjs > /tmp/poetry-web.log 2>&1 & )
+fi
 pkill -f "devcontainer/proxy.mjs" 2>/dev/null
 nohup node .devcontainer/proxy.mjs > /tmp/proxy.log 2>&1 &
 sleep 3
 echo "yellow health: $(curl -s -o /dev/null -w '%{http_code}' http://localhost:7861/health)"
 echo "proxy  health: $(curl -s -o /dev/null -w '%{http_code}' http://localhost:7863/health)"
+echo "poetry health: $(curl -s -o /dev/null -w '%{http_code}' http://localhost:7862/health)"
 
 # --- public tunnel: the github.dev forwarded URL is Private after a wake, so we use cloudflared ---
 pkill -f "cloudflared tunnel" 2>/dev/null
