@@ -44,7 +44,9 @@ const HUMAN_BLOCK = new Set([
   'tb-grave-2', 'gi-pope-crown', 'gi-pilgrim-hat', 'gi-hospital', 'tb-building-hospital',
   'gi-healing-shield', 'gi-mute', 'gi-wax-seal', 'gi-grave-flowers',
 ]);
-const LIB_OK = LIB.filter((i) => !HUMAN_BLOCK.has(i.id));
+const BAD_TOKENS = new Set('lion camel paw gavel city tongue lips lip mouth snake crab bat plane airplane bomb bombing squad carpet cube cubes scan meter eye eyes ear tooth teeth skull gun sword bullet tank missile rocket jet spider scorpion shark wolf pig dog worm blood knife axe zombie vampire devil demon alien robot clown mask beard face head kiss beer wine cigar pill syringe dice poker biceps muscle fist'.split(' '));
+const isBadArt = (id) => String(id).split('-').some((t) => BAD_TOKENS.has(t));
+const LIB_OK = LIB.filter((i) => !HUMAN_BLOCK.has(i.id) && !isBadArt(i.id));
 const CONCEPTS = [...new Set(LIB_OK.map((i) => i.ar))];
 
 const normAr = (s) =>
@@ -93,7 +95,7 @@ const SHAPE_FAMILY = {
   lantern: ['gi-lantern', 'gi-old-lantern', 'gi-candle-light'],
   wing: ['gi-curly-wing', 'gi-plane-wing', 'gi-bat-wing'],
 };
-const FALLBACK_ICONS = ['gi-moon', 'gi-sun', 'gi-mountain', 'gi-drop', 'gi-fire', 'tb-planet', 'lu-flower', 'gi-diamond'];
+const FALLBACK_ICONS = ['gi-moon', 'gi-sun', 'gi-mountain', 'gi-drop', 'gi-fire', 'tb-planet', 'lu-flower', 'gi-diamond', 'tb-moon', 'lu-moon', 'lu-sun', 'lu-star', 'lu-book-open', 'lu-mountain', 'lu-hourglass', 'lu-lamp-desk'];
 const alternateIcon = (id, exclude = []) => {
   const family = SHAPE_FAMILY[id];
   if (family) {
@@ -111,8 +113,9 @@ const alternateIcon = (id, exclude = []) => {
 };
 
 /** every scene leaves the planner with a drawing attached */
-export const assignIcons = (plan, transcriptText) => {
+export const assignIcons = (plan, transcriptText, strict = false) => {
   const used = [];
+  const NEUTRAL = ['gi-moon', 'gi-star', 'lu-book', 'gi-open-book', 'gi-lantern', 'lu-lamp', 'gi-scroll-unfurled', 'gi-compass', 'gi-hourglass', 'gi-sun', 'lu-flower', 'gi-feather', 'gi-key', 'gi-ink-swirl', 'gi-oak-leaf', 'lu-sprout', 'gi-mountain', 'gi-drop', 'tb-planet', 'gi-diamond', 'tb-moon', 'lu-moon', 'lu-sun', 'lu-star', 'lu-book-open', 'lu-mountain', 'lu-hourglass', 'lu-lamp-desk'];
   let skipped = 0;
   for (const sc of plan?.scenes || []) {
     // a weak model sometimes returns bare strings (e.g. the schema's own field names)
@@ -142,6 +145,12 @@ export const assignIcons = (plan, transcriptText) => {
         FALLBACK_ICONS.find((f) => !used.includes(f) && !usedLabels.includes(normAr((LIB.find((i) => i.id === f) || {}).ar || ''))) ||
         FALLBACK_ICONS.find((f) => !used.includes(f)) ||
         'gi-star';
+    }
+    if (strict) {
+      // user-supplied text: only a drawing that really matches the words, else a neutral one
+      const direct = byConcept || (quranic ? chosen : pickIconFromText(sceneText, used));
+      chosen = direct && !isBadArt(direct) ? direct : NEUTRAL.find((f) => !used.includes(f)) || 'gi-star';
+      d.illustrationLocked = true;
     }
     if (chosen) {
       d.illustration = chosen;
@@ -427,7 +436,7 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
     if (Number(duration) > scenes[scenes.length - 1].end) scenes[scenes.length - 1].end = Number(duration);
     for (const sc of scenes) sc.locked = true;
   }
-  const iconsAssigned = assignIcons({scenes}, text);
+  const iconsAssigned = assignIcons({scenes}, text, strict);
   return {scenes, iconsAssigned};
 };
 

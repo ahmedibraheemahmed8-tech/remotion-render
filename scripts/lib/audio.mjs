@@ -39,6 +39,13 @@ export const extractAudio = async (input, outBase) => {
     return m4a;
   } catch (e) {
     const mp3 = `${outBase}.mp3`;
+    try {
+      // an mp3 source is copied as it is: never decode and re-encode the sound
+      await run(FFMPEG, ['-y', '-i', input, '-vn', '-c:a', 'copy', mp3]);
+      return mp3;
+    } catch (e2) {
+      /* fall through to the re-encode below */
+    }
     await run(FFMPEG, ['-y', '-i', input, '-vn', '-ac', '2', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '320k', mp3]);
     return mp3;
   }
