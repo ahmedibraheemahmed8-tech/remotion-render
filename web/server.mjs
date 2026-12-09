@@ -9,6 +9,27 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = process.env.PORT || 7860;
 const UPLOADS = path.join(ROOT, 'projects', 'uploads');
 fs.mkdirSync(UPLOADS, {recursive: true});
+// Direct-download shelf: a file dropped in this folder is served at /files/<name>?k=... as-is,
+// so a phone can download the original quality instead of a compressed chat copy.
+const FILES = process.env.FILES_DIR || path.join(ROOT, 'files');
+fs.mkdirSync(FILES, {recursive: true});
+const MIME = {
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.mkv': 'video/x-matroska',
+  '.m4a': 'audio/mp4',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.zip': 'application/zip',
+  '.pdf': 'application/pdf',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.txt': 'text/plain; charset=utf-8',
+  '.srt': 'text/plain; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+};
 
 let state = {phase: 'idle', slug: null, log: [], progress: 0, startedAt: null, endedAt: null, outFile: null};
 
@@ -365,6 +386,52 @@ const serveVideo = (req, res, asAttachment, wantSlug) => {
   return fs.createReadStream(hit.file).pipe(res);
 };
 
+// Serve one file from the shelf. Range requests work, so a player can stream it too; the
+// default is a download (attachment) and ?inline=1 shows it in the browser instead.
+const serveFile = (req, res, wantName, asAttachment) => {
+  const name = path.basename(String(wantName || ''));
+  if (!name || name.startsWith('.')) return send(res, 404, 'text/plain; charset=utf-8', 'مفيش ملف بالاسم ده');
+  const file = path.join(FILES, name);
+  if (!file.startsWith(FILES + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    return send(res, 404, 'text/plain; charset=utf-8', 'مفيش ملف بالاسم ده');
+  }
+  const size = fs.statSync(file).size;
+  const headers = {
+    'Content-Type': MIME[path.extname(name).toLowerCase()] || 'application/octet-stream',
+    'Accept-Ranges': 'bytes',
+    'Content-Disposition': `${asAttachment ? 'attachment' : 'inline'}; filename="${encodeURIComponent(name)}"`,
+    'Cache-Control': 'no-store',
+  };
+  const range = req.headers.range;
+  if (range) {
+    const m = /bytes=(\d*)-(\d*)/.exec(range);
+    const start = m && m[1] ? Number(m[1]) : 0;
+    const end = m && m[2] ? Number(m[2]) : size - 1;
+    if (start >= size) return send(res, 416, 'text/plain', 'range not satisfiable', {'Content-Range': `bytes */${size}`});
+    res.writeHead(206, {...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1});
+    if (req.method === 'HEAD') return res.end();
+    return fs.createReadStream(file, {start, end}).pipe(res);
+  }
+  res.writeHead(200, {...headers, 'Content-Length': size});
+  if (req.method === 'HEAD') return res.end();
+  return fs.createReadStream(file).pipe(res);
+};
+
+// Drop a file on the shelf: POST/PUT the bytes to /files/<name>?k=... (same key as the page).
+const saveFile = (req, res, wantName) => {
+  const name = path.basename(String(wantName || ''));
+  if (!name || name.startsWith('.')) return send(res, 400, 'application/json', JSON.stringify({error: 'اسم غير صالح'}));
+  const file = path.join(FILES, name);
+  if (!file.startsWith(FILES + path.sep)) return send(res, 400, 'application/json', JSON.stringify({error: 'مسار غير صالح'}));
+  const ws = fs.createWriteStream(file);
+  req.pipe(ws);
+  ws.on('finish', () => {
+    const bytes = fs.existsSync(file) ? fs.statSync(file).size : 0;
+    send(res, 200, 'application/json', JSON.stringify({ok: true, name, bytes, url: `/files/${encodeURIComponent(name)}`}));
+  });
+  ws.on('error', (e) => send(res, 500, 'application/json', JSON.stringify({error: e.message})));
+};
+
 // Opening the page starts from an empty slate: a finished or failed run is forgotten so nobody
 // ever sees a stale render as if it were theirs. A run that is still going stays visible.
 const forgetFinishedRun = () => {
@@ -389,6 +456,11 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && url.pathname === '/status') return send(res, 200, 'application/json', JSON.stringify(state));
   if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/video') return serveVideo(req, res, false, url.searchParams.get('slug'));
   if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/download') return serveVideo(req, res, true, url.searchParams.get('slug'));
+  if (url.pathname.startsWith('/files/')) {
+    const name = decodeURIComponent(url.pathname.slice('/files/'.length));
+    if (req.method === 'GET' || req.method === 'HEAD') return serveFile(req, res, name, url.searchParams.get('inline') !== '1');
+    if (req.method === 'POST' || req.method === 'PUT') return saveFile(req, res, name);
+  }
   if (req.method === 'POST' && url.pathname === '/script') {
     if (state.phase === 'running') return send(res, 409, 'application/json', JSON.stringify({error: 'شغل شغال بالفعل'}));
     const id = 'script-' + Date.now().toString(36);
