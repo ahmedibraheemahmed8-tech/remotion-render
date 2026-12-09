@@ -27,6 +27,11 @@ export const renderChunked = async ({
 }) => {
   const dir = ensureDir(path.resolve(tmpDir));
   const props = path.resolve(propsFile);
+  // Bundle once. Every `remotion render <entry>` re-runs webpack and launches a browser, which was
+  // the bulk of the time (a 113 s video needed ~170 bundles). Render the chunks from this bundle.
+  const bundleDir = path.join(dir, 'bundle');
+  log('bundling once for all chunks');
+  await run('npx', ['remotion', 'bundle', entry, `--out-dir=${bundleDir}`]);
   for (const f of fs.readdirSync(dir)) {
     if (/^part-\d+-\d+\.mp4$/.test(f)) fs.unlinkSync(path.join(dir, f));
   }
@@ -40,14 +45,14 @@ export const renderChunked = async ({
         await run('npx', [
           'remotion',
           'render',
-          entry,
+          bundleDir,
           composition,
           part,
           `--props=${props}`,
           `--frames=${start}-${end}`,
           '--codec=h264',
           '--crf=18',
-          '--concurrency=1',
+          `--concurrency=${concurrency}`,
           '--muted',
         ]);
         if (!fs.existsSync(part) || fs.statSync(part).size === 0) throw new Error('no output file');
