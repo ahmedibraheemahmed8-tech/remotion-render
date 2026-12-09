@@ -245,7 +245,7 @@ const main = async () => {
   } else {
     log(`joined video ${joined.duration.toFixed(2)}s (${frames} frames at ${FPS}fps)`);
   }
-  const outSize = String(flag('out-size', '720x1280'));
+  const outSize = String(flag('out-size', '1080x1920'));
   const [outW, outH] = outSize.split('x').map((n) => parseInt(n, 10));
   const muxed = outFile.replace(/\.mp4$/, '.muxed.mp4');
   log('muxing the original audio track (no re-encode)');
