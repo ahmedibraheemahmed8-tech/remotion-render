@@ -272,7 +272,7 @@ const chips = (ws, n) => {
   return out.every((c) => wordList(c).length >= 2) ? out : null;
 };
 
-export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '', title = ''} = {}) => {
+export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '', title = '', strict = false} = {}) => {
   let beats = [];
   if (Array.isArray(segments) && segments.length) {
     beats = segments
@@ -296,11 +296,16 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
   // the parent's timings come as short segments (2s, 1.5s). A card that short never
   // finishes its entrance, so consecutive segments are grouped until the beat can hold one.
   // The closing segment stays on its own: the cta card is the last thing on screen.
-  const tail = beats.length > 1 ? beats[beats.length - 1] : null;
+  // strict (user-supplied SRT): one cue = one scene, text verbatim, nothing grouped or split
+  const tail = !strict && beats.length > 1 ? beats[beats.length - 1] : null;
   const head = tail ? beats.slice(0, -1) : beats;
   const grouped = [];
   let cur = null;
   for (const b of head) {
+    if (strict) {
+      grouped.push({...b});
+      continue;
+    }
     if (!cur) cur = {...b};
     else {
       cur.end = b.end;
@@ -345,7 +350,7 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
     const data = {text: b.text, expression: i === 0 ? 'serious' : 'neutral', pose: i % 2 ? 'open' : 'point'};
     const kw = longestWord(b.text);
     if (kw) data.keyword = kw;
-    if (type === 'hook' && String(title).trim()) data.text = String(title).trim();
+    if (!strict && type === 'hook' && String(title).trim()) data.text = String(title).trim();
     if (type === 'word') data.word = ws.slice(0, 3).join(' ');
     if (type === 'list') data.items = chips(ws, 3) || [];
     if (type === 'split') {
@@ -357,6 +362,12 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
     scenes.push({type, start: b.start, end: b.end, data});
   });
   // the opening card is the title only, never a twelve-second title card
+  if (strict) {
+    scenes[0].start = 0;
+    if (Number(duration) > scenes[scenes.length - 1].end) scenes[scenes.length - 1].end = Number(duration);
+    for (const sc of scenes) sc.locked = true;
+    return {scenes};
+  }
   if (scenes.length && scenes[0].end - scenes[0].start > 4) {
     const h = scenes[0];
     const cut = +(h.start + 3.5).toFixed(2);

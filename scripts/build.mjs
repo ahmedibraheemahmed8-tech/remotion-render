@@ -5,6 +5,7 @@ import {spawn} from 'node:child_process';
 import {ensureDir, extractAudio, probeDuration, audioFingerprint} from './lib/audio.mjs';
 import {transcribeFile, DEFAULT_STT_MODEL, DEFAULT_STT_PROVIDER} from './transcribe.mjs';
 import {alignWords} from './lib/align.mjs';
+import {parseSrt, transcriptFromSegments} from './lib/srt.mjs';
 import {renderChunked} from './lib/renderChunks.mjs';
 
 // must match FPS in src/design/tokens.ts
@@ -24,6 +25,10 @@ const sttModel = flag('stt-model', DEFAULT_STT_MODEL);
 const sttProvider = flag('stt-provider', DEFAULT_STT_PROVIDER);
 const planModel = flag('plan-model', DEFAULT_PLAN_MODEL);
 const textFile = flag('text-file');
+const srtFile = flag('srt');
+/** timed cues from the user: no ASR and no model, one cue = one scene */
+const srtSegments =
+  typeof srtFile === 'string' && srtFile && fs.existsSync(srtFile) ? parseSrt(fs.readFileSync(srtFile, 'utf8')) : null;
 /** optional: the speaker's own script (a poem, a transcript he wrote). When present it is
  *  the authoritative on-screen copy and the ASR text is used for timing only. */
 const knownText =
@@ -75,6 +80,13 @@ const main = async () => {
       transcript = null;
     }
     if (transcript) log(`reusing transcript (${transcript.words.length} words)`);
+  }
+  if (srtSegments) {
+    if (!srtSegments.length) throw new Error('the SRT has no cues');
+    const info = await probeDuration(input);
+    transcript = transcriptFromSegments(srtSegments, info.duration);
+    fs.writeFileSync(transcriptFile, JSON.stringify(transcript, null, 2));
+    log(`SRT: ${srtSegments.length} cues, no speech recognition, no model`);
   }
   if (!transcript) {
     const info = await probeDuration(input);
@@ -129,7 +141,13 @@ const main = async () => {
   log(`audio from source: ${path.basename(audioFile)} ${audioInfo.duration.toFixed(2)}s`);
 
   let plan;
-  if (has('heuristic')) {
+  if (srtSegments) {
+    const rp = rulePlan({segments: srtSegments, duration: audioInfo.duration, strict: true});
+    if (!rp) throw new Error('could not plan from the SRT');
+    plan = {model: 'srt-rule-plan', plan: rp};
+    fs.writeFileSync(planFile, JSON.stringify(plan, null, 2));
+    log(`SRT plan: ${rp.scenes.length} scenes, one per cue`);
+  } else if (has('heuristic')) {
     const hp = heuristicPlan(transcript.words, transcript.duration);
     plan = {model: 'heuristic-defaults', plan: hp};
     log(`using built-in heuristic plan (${hp.scenes.length} scenes, ${hp.iconsAssigned} drawings from the library)`);

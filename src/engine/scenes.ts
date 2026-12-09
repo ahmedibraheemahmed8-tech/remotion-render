@@ -71,6 +71,8 @@ export const defaultScenes = (words: Word[], duration: number): Scene[] => {
 
 export const normalizeSceneList = (raw: any, words: Word[], duration: number): Scene[] => {
   const list: any[] = Array.isArray(raw) ? raw : Array.isArray(raw?.scenes) ? raw.scenes : [];
+  // a plan built from the user's own SRT is locked: every cue stays one scene, as is
+  const locked = list.length > 0 && list.every((s) => s && s.locked === true);
   const parsed: Scene[] = list
     .filter((s) => s && SCENE_TYPES.includes(s.type) && typeof s.start === 'number' && typeof s.end === 'number')
     .map((s) => ({
@@ -90,7 +92,7 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
   for (const s of parsed) {
     const prev = cleaned[cleaned.length - 1];
     if (prev) {
-      if (s.start <= prev.start + 0.25) continue;
+      if (!locked && s.start <= prev.start + 0.25) continue;
       if (s.start < prev.end) prev.end = s.start;
     }
     cleaned.push(s);
@@ -98,7 +100,7 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
 
   // a closing scene squeezed into the last fraction of a second still needs room to land
   const lastIdx = cleaned.length - 1;
-  if (lastIdx > 0 && cleaned[lastIdx].end - cleaned[lastIdx].start < 1.2) {
+  if (!locked && lastIdx > 0 && cleaned[lastIdx].end - cleaned[lastIdx].start < 1.2) {
     const prev = cleaned[lastIdx - 1];
     const give = Math.min(2.6, Math.max(0, prev.end - prev.start - 1.2));
     if (give > 0) {
@@ -110,7 +112,7 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
   // merge scenes that are too short to read into their neighbour
   const MIN = 1.0;
   for (let i = 0; i < cleaned.length; i++) {
-    if (cleaned[i].end - cleaned[i].start >= MIN) continue;
+    if (locked || cleaned[i].end - cleaned[i].start >= MIN) continue;
     if (i > 0) {
       cleaned[i - 1].end = Math.max(cleaned[i - 1].end, cleaned[i].end);
       cleaned.splice(i, 1);
@@ -136,7 +138,7 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
   // and a long sentence is spread over its beats instead of repeating the whole card.
   const MAX_BEAT = 9;
   const lastIdx2 = cleaned.length - 1;
-  if (lastIdx2 > 0 && cleaned[lastIdx2].type === 'cta') {
+  if (!locked && lastIdx2 > 0 && cleaned[lastIdx2].type === 'cta') {
     const closing = Math.min(6, Math.max(3, duration * 0.1));
     const start = Math.max(cleaned[lastIdx2 - 1].start + 1.2, duration - closing);
     if (start < cleaned[lastIdx2].end) {
@@ -148,7 +150,7 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
   const beated: Scene[] = [];
   for (const sc of cleaned) {
     const len = sc.end - sc.start;
-    if (sc.type === 'cta' || len <= MAX_BEAT) {
+    if (locked || sc.type === 'cta' || len <= MAX_BEAT) {
       beated.push(sc);
       continue;
     }
@@ -191,7 +193,7 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
         const mid = Math.ceil(ws.length / 2);
         d.items = ws.length > 6 ? [ws.slice(0, mid).join(' '), ws.slice(mid).join(' ')] : [speech || '—'];
       } else d.items = items;
-      if (!str(d.title)) d.title = 'القصة';
+      if (!str(d.title) && !locked) d.title = 'القصة';
     }
     if (sc.type === 'isnad' && !(Array.isArray(d.narrators) && d.narrators.filter(Boolean).length)) {
       d.narrators = speech ? speech.split(' ').slice(0, 4) : [];

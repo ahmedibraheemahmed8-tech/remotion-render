@@ -103,18 +103,23 @@ const Card: React.FC<{scene: YScene; quran?: boolean; rotate?: number; children?
   children,
 }) => {
   const text = String(scene.data?.text || '');
+  // a word with a haraka drawn in the display face reads wrong: the tanwin over a reh
+  // looks like the dot of a zain («كافرًا» came out as «كافزًا»). The Quranic face draws
+  // the marks where they belong, so any diacritised card switches to it.
+  const marked = /[\u064B-\u0652\u0670]/.test(text);
+  const isQ = quran ?? marked;
   return (
     <PaperCard style={{padding: '40px 44px 52px', minHeight: 240}} rotate={rotate}>
       {scene.data?.title ? <Kicker>{scene.data.title}</Kicker> : null}
       <div
         style={{
-          fontFamily: quran ? FONT.quran : FONT.display,
-          fontWeight: quran ? 400 : 800,
-          fontSize: quran ? fitFont(text, 74, 56) : fitFont(text, 68, 52),
-          lineHeight: quran ? 1.75 : 1.42,
+          fontFamily: isQ ? FONT.quran : FONT.display,
+          fontWeight: isQ ? 400 : 800,
+          fontSize: isQ ? fitFont(text, 74, 56) : fitFont(text, 68, 52),
+          lineHeight: isQ ? 1.75 : 1.42,
           color: C.ink,
           direction: 'rtl',
-          textAlign: quran ? 'center' : 'right',
+          textAlign: isQ ? 'center' : 'right',
         }}
       >
         <Marked text={text} keyword={scene.data?.keyword} />

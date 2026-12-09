@@ -328,7 +328,7 @@ export const heuristicPlan = (words = [], duration = 30) => {
  *  - the first card is the title only, the closing card is the cta;
  *  - the card carries that beat's own words, nothing added.
  */
-export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '', title = ''} = {}) => {
+export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '', title = '', strict = false} = {}) => {
   const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
   const wordsOf = (s) => clean(s).split(' ').filter(Boolean);
   let beats = [];
@@ -350,11 +350,16 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
     });
   }
   if (!beats.length) return null;
-  const tail = beats.length > 1 ? beats[beats.length - 1] : null;
+  // strict (user-supplied SRT): one cue = one scene, never grouped, split or clamped
+  const tail = !strict && beats.length > 1 ? beats[beats.length - 1] : null;
   const head = tail ? beats.slice(0, -1) : beats;
   const grouped = [];
   let cur = null;
   for (const b of head) {
+    if (strict) {
+      grouped.push({...b});
+      continue;
+    }
     if (!cur) cur = {...b};
     else {
       cur.end = b.end;
@@ -375,13 +380,13 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
   const scenes = list.map((b, i) => {
     const ws = wordsOf(b.text);
     if (i === 0) {
-      return {type: 'hook', start: b.start, end: b.end, data: {text: clean(title) || ws.slice(0, 8).join(' '), highlight: ''}};
+      return {type: 'hook', start: b.start, end: b.end, data: {text: strict ? b.text : clean(title) || ws.slice(0, 8).join(' '), highlight: ''}};
     }
     if (list.length > 2 && i === list.length - 1) {
-      return {type: 'cta', start: b.start, end: b.end, data: {title: '', cta: 'تابع للمزيد'}};
+      return {type: 'cta', start: b.start, end: b.end, data: {title: strict ? b.text : '', cta: 'تابع للمزيد'}};
     }
     let type = CYCLE[(i - 1) % CYCLE.length];
-    if (type === 'bullets' && ws.length < 6) type = 'quote';
+    if (type === 'bullets' && (strict || ws.length < 6)) type = 'quote';
     if (type === 'bullets') {
       const size = Math.ceil(ws.length / 3);
       const items = [];
@@ -391,7 +396,7 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
     return {type: 'quote', start: b.start, end: b.end, data: {text: b.text, source: ''}};
   });
   // the opening card is the title only, never a twelve-second title card
-  if (scenes.length && scenes[0].end - scenes[0].start > 4) {
+  if (!strict && scenes.length && scenes[0].end - scenes[0].start > 4) {
     const h = scenes[0];
     const cut = +(h.start + 3.5).toFixed(2);
     const rest = {type: 'quote', start: cut, end: h.end, data: {text: list[0].text, source: ''}};
@@ -400,7 +405,7 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
   }
   // the closing card needs room to read
   const last = scenes[scenes.length - 1];
-  if (scenes.length > 1 && last.type === 'cta' && last.end - last.start < 3) {
+  if (!strict && scenes.length > 1 && last.type === 'cta' && last.end - last.start < 3) {
     const start = +(last.end - 3).toFixed(2);
     if (start > scenes[scenes.length - 2].start + 1) {
       scenes[scenes.length - 2].end = start;
@@ -408,7 +413,7 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
     }
   }
   // the cta clamp can leave the scene before it too short to read: fold it backwards
-  if (scenes.length > 2) {
+  if (!strict && scenes.length > 2) {
     const prev = scenes[scenes.length - 2];
     if (prev.end - prev.start < 2.5) {
       const pp = scenes[scenes.length - 3];
@@ -417,6 +422,11 @@ export const rulePlan = ({segments = [], words = [], duration = 0, knownText = '
     }
   }
   const text = (Array.isArray(words) && words.length ? words.map((w) => w.w).join(' ') : list.map((b) => b.text).join(' '));
+  if (strict) {
+    scenes[0].start = 0;
+    if (Number(duration) > scenes[scenes.length - 1].end) scenes[scenes.length - 1].end = Number(duration);
+    for (const sc of scenes) sc.locked = true;
+  }
   const iconsAssigned = assignIcons({scenes}, text);
   return {scenes, iconsAssigned};
 };

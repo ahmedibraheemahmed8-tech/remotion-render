@@ -41,13 +41,14 @@ const splitLong = (s: YScene): YScene[] => {
 
 export const normalizeYellowScenes = (raw: any, words: Word[], duration: number): YScene[] => {
   const list = Array.isArray(raw) ? raw : [];
+  const locked = list.length > 0 && list.every((r: any) => r && r.locked === true);
   const out: YScene[] = [];
   for (const r of list) {
     if (!r || typeof r !== 'object') continue;
     const type = (YELLOW_TYPES.includes(r.type) ? r.type : 'talk') as YType;
     const start = clamp(Number(r.start) || 0, 0, duration);
-    const end = clamp(Number(r.end) || start + 6, start + 1, duration);
-    if (end - start < 0.8) continue;
+    const end = clamp(Number(r.end) || start + 6, locked ? start + 0.2 : start + 1, duration);
+    if (!locked && end - start < 0.8) continue;
     out.push({type, start, end, data: r.data && typeof r.data === 'object' ? r.data : {}});
   }
   out.sort((a, b) => a.start - b.start);
@@ -59,7 +60,7 @@ export const normalizeYellowScenes = (raw: any, words: Word[], duration: number)
   // when the scene cuts, so it reads as a grey flash. Fold it into the scene beside it.
   const minSpan = (s: YScene) => (s.type === 'cta' || s.type === 'hook' ? 2 : 2.5);
   for (let i = 0; i < out.length; ) {
-    if (out.length > 1 && out[i].end - out[i].start < minSpan(out[i])) {
+    if (!locked && out.length > 1 && out[i].end - out[i].start < minSpan(out[i])) {
       const prev = i > 0 ? out[i - 1] : null;
       const roomy = prev && prev.type !== 'hook' && prev.type !== 'cta' && prev.end - prev.start < 7;
       if (roomy) {
@@ -86,7 +87,7 @@ export const normalizeYellowScenes = (raw: any, words: Word[], duration: number)
     if (out[i].end <= out[i].start) out[i].end = Math.min(duration, out[i].start + 1.5);
   }
   out[out.length - 1].end = duration;
-  const split = out.flatMap(splitLong);
+  const split = locked ? out : out.flatMap(splitLong);
   for (const s of split) {
     if (!s.data?.text) s.data = {...s.data, text: textIn(words, s.start, s.end)};
   }
