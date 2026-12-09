@@ -17,6 +17,18 @@ export PLAN_FALLBACKS=qwen/qwen3.8-27b
 # --- server (start.sh already does pkill + rm -rf out projects public/projects) ---
 bash .devcontainer/start.sh
 
+# --- «أصفر» (yellow) on 7861, and one proxy on 7863 so both tools sit behind a single link ---
+pkill -f "yellow/web/server.mjs" 2>/dev/null
+rm -rf yellow/out yellow/projects yellow/public/projects
+if [ -f yellow/web/server.mjs ]; then
+  ( cd yellow && PORT=7861 nohup node web/server.mjs > /tmp/yellow-web.log 2>&1 & )
+fi
+pkill -f "devcontainer/proxy.mjs" 2>/dev/null
+nohup node .devcontainer/proxy.mjs > /tmp/proxy.log 2>&1 &
+sleep 3
+echo "yellow health: $(curl -s -o /dev/null -w '%{http_code}' http://localhost:7861/health)"
+echo "proxy  health: $(curl -s -o /dev/null -w '%{http_code}' http://localhost:7863/health)"
+
 # --- public tunnel: the github.dev forwarded URL is Private after a wake, so we use cloudflared ---
 pkill -f "cloudflared tunnel" 2>/dev/null
 mkdir -p "$HOME/bin"
@@ -25,7 +37,7 @@ if [ ! -x "$HOME/bin/cloudflared" ]; then
     https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
 fi
 chmod +x "$HOME/bin/cloudflared"
-nohup "$HOME/bin/cloudflared" tunnel --url http://localhost:7860 --no-autoupdate > /tmp/tunnel.log 2>&1 &
+nohup "$HOME/bin/cloudflared" tunnel --url http://localhost:7863 --no-autoupdate > /tmp/tunnel.log 2>&1 &
 sleep 15
 
 echo "health: $(curl -s -o /dev/null -w '%{http_code}' http://localhost:7860/health)"
