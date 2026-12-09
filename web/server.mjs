@@ -13,6 +13,15 @@ fs.mkdirSync(UPLOADS, {recursive: true});
 // so a phone can download the original quality instead of a compressed chat copy.
 const FILES = process.env.FILES_DIR || path.join(ROOT, 'files');
 fs.mkdirSync(FILES, {recursive: true});
+// The shelf is read from other origins too (a production page fetches a file and builds a File
+// from the bytes), so every /files answer is open CORS: no cookies, no credentials, key in the URL.
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, OPTIONS',
+  'Access-Control-Allow-Headers': 'Range, Content-Type, If-Range, Accept, Cache-Control',
+  'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Content-Disposition, Accept-Ranges',
+  'Access-Control-Max-Age': '86400',
+};
 const MIME = {
   '.mp4': 'video/mp4',
   '.mov': 'video/quicktime',
@@ -411,6 +420,7 @@ const serveFile = (req, res, wantName, asAttachment) => {
   }
   const size = fs.statSync(file).size;
   const headers = {
+    ...CORS,
     'Content-Type': MIME[path.extname(name).toLowerCase()] || 'application/octet-stream',
     'Accept-Ranges': 'bytes',
     'Content-Disposition': `${asAttachment ? 'attachment' : 'inline'}; filename="${encodeURIComponent(name)}"`,
@@ -441,7 +451,7 @@ const saveFile = (req, res, wantName) => {
   req.pipe(ws);
   ws.on('finish', () => {
     const bytes = fs.existsSync(file) ? fs.statSync(file).size : 0;
-    send(res, 200, 'application/json', JSON.stringify({ok: true, name, bytes, url: `/files/${encodeURIComponent(name)}`}));
+    send(res, 200, 'application/json', JSON.stringify({ok: true, name, bytes, url: `/files/${encodeURIComponent(name)}`}), CORS);
   });
   ws.on('error', (e) => send(res, 500, 'application/json', JSON.stringify({error: e.message})));
 };
@@ -456,6 +466,12 @@ const forgetFinishedRun = () => {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  // CORS preflight for the shelf. A preflight never carries the key, so it is answered before the
+  // key gate; it returns headers only, never a byte of the file.
+  if (req.method === 'OPTIONS' && url.pathname.startsWith('/files/')) {
+    res.writeHead(204, {...CORS, 'Access-Control-Allow-Headers': req.headers['access-control-request-headers'] || CORS['Access-Control-Allow-Headers']});
+    return res.end();
+  }
   if (url.pathname !== '/health' && !hasKey(req, url)) return locked(res);
   if (req.method === 'GET' && url.pathname === '/' && url.searchParams.get('k') === KEY && KEY) {
     // remember the key so the short link keeps working
