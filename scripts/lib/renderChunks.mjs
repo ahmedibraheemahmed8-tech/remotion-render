@@ -19,7 +19,7 @@ export const renderChunked = async ({
   propsFile,
   silentOut,
   frames,
-  chunkFrames = 40,
+  chunkFrames = 0, // 0 = choose automatically (about 8 chunks per video) to avoid re-bundling per chunk
   tmpDir,
   log = () => {},
   attempts = 2,
@@ -72,7 +72,11 @@ export const renderChunked = async ({
   };
 
   const parts = [];
-  const size = Math.max(1, Math.min(chunkFrames, frames));
+  // Every chunk runs its own `remotion render`, which re-bundles the project and starts a new
+  // browser. At 40 frames a 113 s video needed ~170 bundles; aiming for ~8 chunks keeps the
+  // same crash-splitting safety with a fraction of the overhead.
+  const auto = Math.ceil(frames / 8);
+  const size = Math.max(1, Math.min(chunkFrames || auto, frames));
   for (let start = 0; start < frames; start += size) {
     const end = Math.min(start + size - 1, frames - 1);
     parts.push(...(await renderRange(start, end, 0)));
