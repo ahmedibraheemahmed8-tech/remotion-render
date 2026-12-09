@@ -8,7 +8,7 @@ import {alignWords} from './lib/align.mjs';
 import {renderChunked} from './lib/renderChunks.mjs';
 
 // must match FPS in src/design/tokens.ts
-const FPS = 60;
+const FPS = 30;
 import {makePlan, heuristicPlan, DEFAULT_PLAN_MODEL} from './plan.mjs';
 
 const args = process.argv.slice(2);

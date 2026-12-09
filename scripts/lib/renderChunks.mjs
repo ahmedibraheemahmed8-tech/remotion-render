@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {ensureDir} from './audio.mjs';
@@ -10,9 +11,9 @@ const run = (cmd, argv) =>
   });
 
 /** Render a composition in small frame ranges, then join the parts without re-encoding.
- *  A 2 vCPU / 2 GB box crashes Chrome on a long render (seen at ~50 frames), so every
- *  chunk gets its own browser, and a chunk that still fails is split in half and retried
- *  until it fits. The audio is muxed once at the end, never per chunk. */
+ *  A small box crashes Chrome on a long render, so every chunk gets its own browser, and a
+ *  chunk that still fails is split in half and retried until it fits. The audio is muxed
+ *  once at the end, never per chunk. */
 export const renderChunked = async ({
   entry = 'src/index.ts',
   composition = 'MainVideo',
@@ -25,6 +26,9 @@ export const renderChunked = async ({
   attempts = 2,
   maxSplitDepth = 5,
 }) => {
+  const cores = os.cpus().length || 1;
+  const concurrency =
+    Number(process.env.RENDER_CONCURRENCY) || (os.totalmem() / 1e9 >= 4 ? Math.min(cores, 2) : 1);
   const dir = ensureDir(path.resolve(tmpDir));
   const props = path.resolve(propsFile);
   // Bundle once. Every `remotion render <entry>` re-runs webpack and launches a browser, which was
@@ -77,11 +81,9 @@ export const renderChunked = async ({
   };
 
   const parts = [];
-  // Every chunk runs its own `remotion render`, which re-bundles the project and starts a new
-  // browser. At 40 frames a 113 s video needed ~170 bundles; aiming for ~8 chunks keeps the
-  // same crash-splitting safety with a fraction of the overhead.
   const auto = Math.ceil(frames / 8);
   const size = Math.max(1, Math.min(chunkFrames || auto, frames));
+  log(`concurrency=${concurrency} chunk=${size} frames`);
   for (let start = 0; start < frames; start += size) {
     const end = Math.min(start + size - 1, frames - 1);
     parts.push(...(await renderRange(start, end, 0)));

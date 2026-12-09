@@ -1,4 +1,6 @@
-# Montage — any video in, same motion-graphics style out
+# «أخضر» — any video in, same motion-graphics style out
+
+**أخضر** (`#10B981`) — the emerald/amber tool. Its sibling app «أصفر» lives in a separate folder.
 
 Remotion 4 + React 19 + TypeScript. 1080x1920, 60fps.
 

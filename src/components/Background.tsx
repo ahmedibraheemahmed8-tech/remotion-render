@@ -11,7 +11,8 @@ const Dust: React.FC = () => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const t = frame / fps;
-  const dots = new Array(70).fill(0).map((_, i) => {
+  // 24 dots instead of 70: the dust is barely visible and every dot is a painted layer
+  const dots = new Array(24).fill(0).map((_, i) => {
     const baseX = rand(i) * WIDTH;
     const speed = 14 + rand(i, 2) * 30;
     const y = ((rand(i, 3) * HEIGHT - t * speed) % (HEIGHT + 120) + HEIGHT + 120) % (HEIGHT + 120);
@@ -28,9 +29,9 @@ const Dust: React.FC = () => {
           width: size,
           height: size,
           borderRadius: '50%',
-          background: C.amber,
+          // a soft radial gradient instead of a blurred box-shadow: same look, no blur pass
+          background: `radial-gradient(circle, rgba(245,158,11,0.95) 0%, rgba(245,158,11,0.35) 45%, rgba(245,158,11,0) 70%)`,
           opacity,
-          boxShadow: `0 0 ${size * 3}px rgba(245,158,11,0.55)`,
         }}
       />
     );
