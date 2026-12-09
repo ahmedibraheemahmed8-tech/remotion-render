@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
-import {ensureDir, extractAudio, probeDuration, audioFingerprint, audioPcmFingerprint} from './lib/audio.mjs';
+import {ensureDir, extractAudio, probeDuration, audioFingerprint} from './lib/audio.mjs';
 import {transcribeFile, DEFAULT_STT_MODEL, DEFAULT_STT_PROVIDER} from './transcribe.mjs';
 import {alignWords} from './lib/align.mjs';
 import {renderChunked} from './lib/renderChunks.mjs';
@@ -188,7 +188,8 @@ const main = async () => {
   if (has('no-render')) return;
   ensureDir(path.dirname(outFile));
   const silent = outFile.replace(/\.mp4$/, '.video.mp4');
-  const frames = Math.max(1, Math.round(props.duration * FPS));
+  // round up: the picture must cover the whole audio, never the other way round
+  const frames = Math.max(1, Math.ceil(props.duration * FPS));
   const chunkFrames = Math.max(6, Number(flag('chunk-frames', 40)) || 40);
   log(`rendering ${frames} frames in chunks of ${chunkFrames} -> ${silent}`);
   // small boxes run out of memory on one long render; each chunk gets a fresh browser
@@ -207,24 +208,15 @@ const main = async () => {
     log(`joined video ${joined.duration.toFixed(2)}s (${frames} frames at ${FPS}fps)`);
   }
   log('muxing the original audio track (no re-encode)');
+  // no -shortest: it drops the last audio frame whenever the picture is a hair shorter,
+  // and the whole point is that the sound comes out exactly as it went in
   await runNode('ffmpeg', [
     '-y', '-i', silent, '-i', audioFile,
     '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'copy', outFile,
   ]);
   const outFp = await audioFingerprint(outFile);
   const srcFp = props.meta.audioFingerprint;
-  const outInfo = await probeDuration(outFile);
-  const outPcm = await audioPcmFingerprint(outFile);
-  const srcPcm = await audioPcmFingerprint(audioFile);
-  if (outFp === srcFp) {
-    log(`audio OK: identical to the source track (${outFp})`);
-  } else {
-    log(
-      `WARNING audio stream bytes differ from the extracted track (${srcFp} vs ${outFp}); ` +
-      `decoded audio ${outPcm === srcPcm ? 'is identical' : 'differs'}, ` +
-      `duration ${outInfo.duration.toFixed(3)}s vs source ${(await probeDuration(audioFile)).duration.toFixed(3)}s`,
-    );
-  }
+  log(outFp === srcFp ? `audio OK: identical to the source track (${outFp})` : `WARNING audio fingerprint differs: ${srcFp} vs ${outFp}`);
   log(`done: ${outFile}`);
 };
 

@@ -44,16 +44,8 @@ export const extractAudio = async (input, outBase) => {
   }
 };
 
-/** md5 of the audio STREAM bytes, to prove the rendered file carries the original audio unchanged.
- *  Packet-level (stream copy) rather than decoded PCM: the same AAC packets decode to slightly
- *  different PCM when a container writes a different edit list, which made the old check cry wolf. */
+/** md5 of the decoded audio stream, to prove the rendered file keeps the original sound. */
 export const audioFingerprint = async (file) => {
-  const {stdout} = await run(FFMPEG, ['-v', 'error', '-i', file, '-map', '0:a:0', '-c', 'copy', '-f', 'md5', '-']);
-  return stdout.trim().split('=').pop();
-};
-
-/** md5 of the decoded audio, for a human-meaningful "sounds the same" comparison. */
-export const audioPcmFingerprint = async (file) => {
   const {stdout} = await run(FFMPEG, ['-v', 'error', '-i', file, '-map', '0:a:0', '-c:a', 'pcm_s16le', '-f', 'md5', '-']);
   return stdout.trim().split('=').pop();
 };
