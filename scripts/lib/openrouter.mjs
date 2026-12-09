@@ -4,7 +4,7 @@ import path from 'node:path';
 const DEFAULT_KEY_FILE = '/home/sandbox/.vault/openrouter-api-key-89616b/password';
 
 export const getKey = () => {
-  const env = process.env.OPENROUTER_API_KEY;
+  const env = process.env.PLAN_API_KEY || process.env.OPENROUTER_API_KEY;
   if (env && env.trim()) return env.trim();
   const file = process.env.OPENROUTER_KEY_FILE || DEFAULT_KEY_FILE;
   if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8').trim();
@@ -13,7 +13,7 @@ export const getKey = () => {
   );
 };
 
-const BASE = 'https://openrouter.ai/api/v1';
+const BASE = process.env.PLAN_BASE_URL || 'https://openrouter.ai/api/v1';
 
 const headers = (key) => ({
   Authorization: `Bearer ${key}`,

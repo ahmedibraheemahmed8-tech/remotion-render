@@ -321,7 +321,10 @@ export const heuristicPlan = (words = [], duration = 30) => {
 
 const LIBRARY_WITH_CONCEPTS = () => LIBRARY.replace('CONCEPT_LIST_PLACEHOLDER', CONCEPTS.join('، '));
 
-const FREE_FALLBACKS = ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free'];
+const FREE_FALLBACKS = (process.env.PLAN_FALLBACKS ?? 'nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-31b-it:free')
+  .split(',')
+  .map((m) => m.trim())
+  .filter(Boolean);
 
 /** A weak model can answer with the schema's own field names as array items instead of
  *  scene objects ("icon", "illustration"). Drop those before anything writes to them. */
