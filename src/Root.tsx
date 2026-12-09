@@ -29,8 +29,8 @@ const calculateMetadata: CalculateMetadataFunction<RawProps> = ({props}) => {
   const words = Array.isArray(props.words) ? props.words : [];
   const scenes = normalizeSceneList(props.scenes, words, duration);
   const out: VideoProps = {audio: props.audio ?? '', duration, words, scenes, meta: props.meta};
-  // ceil, not round: build.mjs renders ceil(duration*FPS) frames, so the composition must have
-  // exactly that many or the last chunk asks for a frame past the end and the render fails
+  // ceil, not round: build.mjs renders ceil(duration*FPS) frames, so rounding down here
+  // left the last chunk asking for a frame that does not exist and killed the render.
   return {durationInFrames: Math.max(60, Math.ceil(duration * FPS)), props: out as any};
 };
 

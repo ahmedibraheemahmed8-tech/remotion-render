@@ -69,6 +69,11 @@ export const renderChunked = async ({
         } catch {}
       }
     }
+    // a single trailing frame the composition does not have must not kill the whole render
+    if (end === start) {
+      log(`dropping frame ${start}: the composition is shorter than the computed length`);
+      return [];
+    }
     // still failing: the box cannot hold this many frames, split and try again
     if (end > start && depth < maxSplitDepth) {
       const mid = Math.floor((start + end) / 2);
