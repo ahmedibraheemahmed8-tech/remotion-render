@@ -12,6 +12,9 @@ const PORT = process.env.PORT || 7860;
 const APP_TITLE = process.env.APP_TITLE || 'أداة المونتاج';
 const APP_SUB = process.env.APP_SUB || 'ارفع فيديو، والأداة تسحب الصوت، تفرّغه بكلماته وتوقيتاته، تبني المشاهد، وتطلعلك فيديو بنفس الستايل.';
 const BUILD_FLAGS = (process.env.BUILD_FLAGS || '').trim().split(/\s+/).filter(Boolean);
+// Behind the proxy an instance lives under a prefix (/poetry), so the key cookie and the
+// post-cookie redirect have to stay inside that prefix instead of jumping to the root.
+const APP_BASE = (process.env.APP_BASE || '').replace(/\/$/, '');
 const UPLOADS = path.join(ROOT, 'projects', 'uploads');
 fs.mkdirSync(UPLOADS, {recursive: true});
 // Direct-download shelf: a file dropped in this folder is served at /files/<name>?k=... as-is,
@@ -480,7 +483,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname !== '/health' && !hasKey(req, url)) return locked(res);
   if (req.method === 'GET' && url.pathname === '/' && url.searchParams.get('k') === KEY && KEY) {
     // remember the key so the short link keeps working
-    res.writeHead(302, {'Set-Cookie': `${COOKIE}=${KEY}; Path=/; Max-Age=2592000; SameSite=Lax`, Location: '/'});
+    res.writeHead(302, {'Set-Cookie': `${COOKIE}=${KEY}; Path=${APP_BASE || '/'}; Max-Age=2592000; SameSite=Lax`, Location: (APP_BASE || '') + '/'});
     return res.end();
   }
   if (req.method === 'GET' && url.pathname === '/') {

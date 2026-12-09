@@ -33,6 +33,7 @@ if [ -f poetry/package.json ]; then
   ( cd poetry && PORT=7862 \
       MONTAGE_KEY="$(cat /workspaces/.montage-key 2>/dev/null)" \
       BUILD_FLAGS=--poetry \
+      APP_BASE=/poetry \
       APP_TITLE="«شعر» — استوديو الشعر" \
       APP_SUB="ارفع مقطع صوتي لقصيدة (وملف SRT لو عندك) والأداة تطلعلك فيديو شعري: كل كلمة في البيت تظهر وقت نطقها، ورسمة لكل بيت حسب معناه." \
       FILES_DIR=/workspaces/remotion-render/files \
