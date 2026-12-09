@@ -129,6 +129,47 @@ export const normalizeSceneList = (raw: any, words: Word[], duration: number): S
   }
   cleaned[cleaned.length - 1].end = Math.max(cleaned[cleaned.length - 1].end, duration);
 
+  // Nothing may sit frozen on screen. The closing card is a landing, not wallpaper: the
+  // planner stretches it over a minute of a long clip (aqwal sat on one card from 40s to
+  // 108s), so it is clamped to the final seconds and the body keeps the rest.
+  // Body scenes longer than MAX_BEAT are cut into beats: each beat re-enters on its own,
+  // and a long sentence is spread over its beats instead of repeating the whole card.
+  const MAX_BEAT = 9;
+  const lastIdx2 = cleaned.length - 1;
+  if (lastIdx2 > 0 && cleaned[lastIdx2].type === 'cta') {
+    const closing = Math.min(6, Math.max(3, duration * 0.1));
+    const start = Math.max(cleaned[lastIdx2 - 1].start + 1.2, duration - closing);
+    if (start < cleaned[lastIdx2].end) {
+      cleaned[lastIdx2 - 1].end = Math.min(cleaned[lastIdx2 - 1].end, start);
+      cleaned[lastIdx2].start = start;
+      cleaned[lastIdx2].end = duration;
+    }
+  }
+  const beated: Scene[] = [];
+  for (const sc of cleaned) {
+    const len = sc.end - sc.start;
+    if (sc.type === 'cta' || len <= MAX_BEAT) {
+      beated.push(sc);
+      continue;
+    }
+    const n = Math.ceil(len / MAX_BEAT);
+    const txt = typeof sc.data?.text === 'string' ? sc.data.text.trim() : '';
+    const chunks = txt ? txt.split(/\s+/) : [];
+    for (let k = 0; k < n; k++) {
+      const a = sc.start + (len * k) / n;
+      const b = sc.start + (len * (k + 1)) / n;
+      const data = {...sc.data};
+      if (chunks.length >= n * 3) {
+        const from = Math.floor((chunks.length * k) / n);
+        const to = Math.floor((chunks.length * (k + 1)) / n);
+        data.text = chunks.slice(from, to).join(' ');
+      }
+      beated.push({type: sc.type, start: a, end: b, data});
+    }
+  }
+  cleaned.length = 0;
+  for (const b of beated) cleaned.push(b);
+
   // A scene whose copy sits under a field its primitive does not read renders an empty
   // card. Fill the gaps from what is actually being said inside that window.
   const str = (v: any) => (typeof v === 'string' ? v.trim() : '');
