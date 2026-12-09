@@ -1,0 +1,5 @@
+node_modules/
+out/
+projects/
+public/projects/
+*.log

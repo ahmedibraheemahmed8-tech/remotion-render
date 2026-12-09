@@ -7,6 +7,7 @@ import {Character, Expression, Pose} from '../components/Character';
 import {DottedMap} from '../components/DottedMap';
 import {Word} from '../engine/timeline';
 import {YScene} from '../engine/yellow';
+import {Camera, Tint, CloseupScene, SplitScene, WordScene, ListScene, VerseScene} from './YellowScenes2';
 
 /** The frame layout: a card in the upper band, the character standing in the lower
  *  band, the caption over the character's legs. Nothing overlaps the card. */
@@ -274,9 +275,24 @@ export const CtaScene: React.FC<{scene: YScene; words: Word[]; index: number}> =
 );
 
 export const SceneBody: React.FC<{scene: YScene; words: Word[]; index: number}> = ({scene, words, index}) => {
-  if (scene.type === 'hook') return <HookScene scene={scene} words={words} index={index} />;
-  if (scene.type === 'quote') return <QuoteScene scene={scene} words={words} index={index} />;
-  if (scene.type === 'map') return <MapScene scene={scene} words={words} index={index} />;
-  if (scene.type === 'cta') return <CtaScene scene={scene} words={words} index={index} />;
-  return <TalkScene scene={scene} words={words} index={index} />;
+  // every scene gets a slow camera move and its own atmosphere, so nothing sits still
+  const bg = String(scene.data?.bg || ['warm', 'deep', 'ember'][index % 3]);
+  const inner = () => {
+    if (scene.type === 'hook') return <HookScene scene={scene} words={words} index={index} />;
+    if (scene.type === 'quote') return <QuoteScene scene={scene} words={words} index={index} />;
+    if (scene.type === 'map') return <MapScene scene={scene} words={words} index={index} />;
+    if (scene.type === 'cta') return <CtaScene scene={scene} words={words} index={index} />;
+    if (scene.type === 'closeup') return <CloseupScene scene={scene} words={words} index={index} />;
+    if (scene.type === 'split') return <SplitScene scene={scene} words={words} index={index} />;
+    if (scene.type === 'word') return <WordScene scene={scene} words={words} index={index} />;
+    if (scene.type === 'list') return <ListScene scene={scene} words={words} index={index} />;
+    if (scene.type === 'verse') return <VerseScene scene={scene} words={words} index={index} />;
+    return <TalkScene scene={scene} words={words} index={index} />;
+  };
+  return (
+    <Camera index={index}>
+      <Tint kind={bg} />
+      {inner()}
+    </Camera>
+  );
 };

@@ -14,7 +14,7 @@ const SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          type: {type: 'string', enum: ['hook', 'talk', 'quote', 'map', 'cta']},
+          type: {type: 'string', enum: ['hook', 'talk', 'quote', 'map', 'cta', 'closeup', 'split', 'word', 'list', 'verse']},
           start: {type: 'number'},
           end: {type: 'number'},
           data: {
@@ -51,6 +51,17 @@ Scene types you may use:
   Only when the speaker actually says a quotable line verbatim; add source only if he names it.
 - map: a paper map with a dotted route. Only when he talks about travel, a journey or places.
 - cta: the closing card, the last 3 to 5 seconds.
+- closeup: the character fills the frame and the sentence arrives as 2-3 chips. Use it for a
+  personal or emotional sentence, and never twice in a row.
+- split: two cards side by side (left / right in data.left and data.right), for a contrast or
+  two things being compared. Use only when the sentence really carries two sides.
+- word: one short phrase filling the frame, no character. Use it once or twice on the single
+  strongest beat of the clip.
+- list: two or three short points as numbered chips (data.items). Use when he enumerates.
+- verse: an ayah or a hadith on the whole frame in an ornament border. Use for a quotation
+  the speaker gives verbatim, with data.source only if he names the source.
+- Vary the type scene by scene: the same type four times in a row makes the video look
+  repeated. Between any two talk scenes put one of closeup, split, word, list or verse.
 
 Rules:
 - Cover 0 to the audio duration with no gaps and no overlaps, and keep every scene between

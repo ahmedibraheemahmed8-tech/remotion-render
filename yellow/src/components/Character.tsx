@@ -149,15 +149,19 @@ export const Character: React.FC<{
             <g clipPath={`url(#eye${uid}${cx})`}>
               <circle cx={cx} cy={126} r={10} fill={C.ink} />
               <circle cx={cx + 4} cy={121} r={3.5} fill={C.white} />
-              <rect x={cx - 18} y={124 - 18 + blink * 34} width={36} height={36} fill={C.skin} />
+              {/* the lid sits ABOVE the eye at rest and slides down only on the blink:
+                  with the old offset it covered the eye at blink=0, so every face was drawn
+                  with its eyes shut. 73 = eye top (109) minus the lid height (36). */}
+              <rect x={cx - 18} y={73 + blink * 34} width={36} height={36} fill={C.skin} />
             </g>
+            {/* the closed-eye crease shows only while the lid is down */}
             <path
               d={`M ${cx - 15} 118 Q ${cx} 107 ${cx + 15} 118`}
               fill="none"
               stroke={C.hair}
               strokeWidth={5}
               strokeLinecap="round"
-              opacity={0.85}
+              opacity={Math.min(1, blink * 2.5) * 0.85}
             />
           </g>
         ))}
@@ -172,7 +176,7 @@ export const Character: React.FC<{
           ) : (
             <>
               <path d={mouthPath(open, expression)} fill="#6B2B22" stroke={C.ink} strokeWidth={4} />
-              <ellipse cx={0} cy={open * 12} rx={14} ry={5 + open * 4} fill="#B4564A" />
+              <ellipse cx={0} cy={open * 10} rx={10} ry={3 + open * 3} fill="#8C3A30" />
             </>
           )}
         </g>

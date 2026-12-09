@@ -1,7 +1,18 @@
 import {Word} from './timeline';
 
-export type YType = 'hook' | 'talk' | 'quote' | 'map' | 'cta';
-export const YELLOW_TYPES: YType[] = ['hook', 'talk', 'quote', 'map', 'cta'];
+export type YType =
+  | 'hook'
+  | 'talk'
+  | 'quote'
+  | 'map'
+  | 'cta'
+  // second set: the same clip needs more than one layout or every scene looks alike
+  | 'closeup'
+  | 'split'
+  | 'word'
+  | 'list'
+  | 'verse';
+export const YELLOW_TYPES: YType[] = ['hook', 'talk', 'quote', 'map', 'cta', 'closeup', 'split', 'word', 'list', 'verse'];
 
 export type YScene = {type: YType; start: number; end: number; data: any};
 

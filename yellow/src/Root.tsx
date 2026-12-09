@@ -24,7 +24,9 @@ const calculateMetadata: CalculateMetadataFunction<RawProps> = ({props}) => {
   const words = Array.isArray(props.words) ? props.words : [];
   const scenes = normalizeYellowScenes(props.scenes, words, duration);
   const out: YellowProps = {audio: props.audio ?? '', duration, words, scenes, meta: props.meta};
-  return {durationInFrames: Math.max(30, Math.round(duration * FPS)), props: out as any};
+  // ceil, not round: the picture must cover the whole audio track (rounding down dropped
+  // the last AAC frame and broke the audio fingerprint). Must match build.mjs.
+  return {durationInFrames: Math.max(30, Math.ceil(duration * FPS)), props: out as any};
 };
 
 const DEMO: RawProps = {
