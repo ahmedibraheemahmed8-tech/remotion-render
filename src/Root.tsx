@@ -29,7 +29,9 @@ const calculateMetadata: CalculateMetadataFunction<RawProps> = ({props}) => {
   const words = Array.isArray(props.words) ? props.words : [];
   const scenes = normalizeSceneList(props.scenes, words, duration);
   const out: VideoProps = {audio: props.audio ?? '', duration, words, scenes, meta: props.meta};
-  return {durationInFrames: Math.max(60, Math.round(duration * FPS)), props: out as any};
+  // ceil, not round: build.mjs renders ceil(duration*FPS) frames, so the composition must have
+  // exactly that many or the last chunk asks for a frame past the end and the render fails
+  return {durationInFrames: Math.max(60, Math.ceil(duration * FPS)), props: out as any};
 };
 
 export const RemotionRoot: React.FC = () => {
