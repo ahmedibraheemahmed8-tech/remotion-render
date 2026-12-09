@@ -33,6 +33,12 @@ export const PaperCaption: React.FC<{words: Word[]; keywords?: string[]}> = ({wo
   if (gi < 0) return null;
 
   const g = groups[gi];
+  const HK = /[\u064B-\u0652]/g;
+  const hasHk = (x: string) => (String(x).match(HK) || []).length >= 1;
+  const quranGroup = g.words.some((w) => hasHk(w.w));
+  // a diacritised caption is set in the Quranic face on ONE line and shrinks to fit the box
+  const letters = g.words.reduce((n, w) => n + String(w.w).replace(HK, '').length, 0);
+  const fit = quranGroup ? Math.max(30, Math.min(62, Math.floor((SAFE_W - 90) / (letters * 0.5 + (g.words.length - 1) * 0.35)))) : 62;
   const enter = spring({frame: frame - Math.round(g.start * fps), fps, config: {damping: 18, stiffness: 180, mass: 0.6}});
 
   return (
@@ -56,7 +62,7 @@ export const PaperCaption: React.FC<{words: Word[]; keywords?: string[]}> = ({wo
           borderRadius: 28,
           padding: '18px 34px',
           display: 'flex',
-          flexWrap: 'wrap',
+          flexWrap: quranGroup ? 'nowrap' : 'wrap',
           gap: '4px 16px',
           justifyContent: 'center',
           alignItems: 'center',
@@ -71,9 +77,10 @@ export const PaperCaption: React.FC<{words: Word[]; keywords?: string[]}> = ({wo
             <span
               key={i}
               style={{
-                fontFamily: FONT.body,
-                fontWeight: 800,
-                fontSize: 62,
+                fontFamily: hasHk(w.w) ? "'Amiri Quran', 'Cairo', serif" : FONT.body,
+                fontWeight: hasHk(w.w) ? 400 : 800,
+                whiteSpace: 'nowrap',
+                fontSize: fit,
                 lineHeight: 1.42,
                 color: isKey || isActive ? C.goldLight : C.white,
                 textShadow: isKey

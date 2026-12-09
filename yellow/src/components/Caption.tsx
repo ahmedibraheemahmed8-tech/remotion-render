@@ -24,6 +24,11 @@ export const Caption: React.FC<{words: Word[]; bottom?: number}> = ({words, bott
   if (gi < 0) return null;
 
   const g = groups[gi];
+  const HK = /[\u064B-\u0652]/g;
+  const quranGroup = g.words.some((w) => (String(w.w).match(HK) || []).length >= 1);
+  // a diacritised caption stays on one line and shrinks to fit the pill
+  const letters = g.words.reduce((n, w) => n + String(w.w).replace(HK, '').length, 0);
+  const fit = quranGroup ? Math.max(30, Math.min(54, Math.floor(860 / (letters * 0.52 + (g.words.length - 1) * 0.4)))) : 54;
   const gStartFrame = Math.round(g.start * fps);
   const enter = spring({frame: frame - gStartFrame, fps, config: {damping: 16, stiffness: 160, mass: 0.6}});
   const translateY = interpolate(enter, [0, 1], [26, 0]);
@@ -47,7 +52,7 @@ export const Caption: React.FC<{words: Word[]; bottom?: number}> = ({words, bott
           boxShadow: '0 24px 60px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.8)',
           display: 'flex',
           flexDirection: 'row',
-          flexWrap: 'wrap',
+          flexWrap: quranGroup ? 'nowrap' : 'wrap',
           gap: '6px 18px',
           justifyContent: 'center',
           alignItems: 'center',
@@ -64,9 +69,10 @@ export const Caption: React.FC<{words: Word[]; bottom?: number}> = ({words, bott
             <span
               key={i}
               style={{
-                fontFamily: FONT.body,
-                fontWeight: 700,
-                fontSize: 54,
+                fontFamily: (String(w.w).match(HK) || []).length >= 1 ? "'Amiri Quran', 'Cairo', serif" : FONT.body,
+                fontWeight: (String(w.w).match(HK) || []).length >= 1 ? 400 : 700,
+                whiteSpace: 'nowrap',
+                fontSize: fit,
                 lineHeight: 1.5,
                 color: isActive ? C.active : spoken ? '#374151' : C.ink,
                 transform: isActive ? 'scale(1.06)' : 'scale(1)',
