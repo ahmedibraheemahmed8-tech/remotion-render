@@ -20,8 +20,13 @@ bash .devcontainer/start.sh
 # --- «أصفر» (yellow) on 7861, and one proxy on 7863 so both tools sit behind a single link ---
 pkill -f "yellow/web/server.mjs" 2>/dev/null
 rm -rf yellow/out yellow/projects yellow/public/projects
-if [ -f yellow/web/server.mjs ]; then
-  ( cd yellow && PORT=7861 nohup node web/server.mjs > /tmp/yellow-web.log 2>&1 & )
+if [ -f yellow/package.json ]; then
+  mkdir -p yellow/web && cp -f web/server.mjs yellow/web/server.mjs
+  ( cd yellow && PORT=7861 \
+      MONTAGE_KEY="$(cat /workspaces/.montage-key 2>/dev/null)" \
+      THEME=amber \
+      APP_TITLE="أصفر — أداة المونتاج" \
+      nohup node web/server.mjs > /tmp/yellow-web.log 2>&1 & )
 fi
 # --- «شعر» (poetry) on 7862: same engine, poetry project + poetry build flags ---
 # The poetry project folder is NOT in this public repo (it stays in its own private repo);
@@ -33,7 +38,7 @@ if [ -f poetry/package.json ]; then
   ( cd poetry && PORT=7862 \
       MONTAGE_KEY="$(cat /workspaces/.montage-key 2>/dev/null)" \
       BUILD_FLAGS=--poetry \
-      APP_BASE=/poetry \
+      THEME=poetry \
       APP_TITLE="«شعر» — استوديو الشعر" \
       APP_SUB="ارفع مقطع صوتي لقصيدة (وملف SRT لو عندك) والأداة تطلعلك فيديو شعري: كل كلمة في البيت تظهر وقت نطقها، ورسمة لكل بيت حسب معناه." \
       FILES_DIR=/workspaces/remotion-render/files \

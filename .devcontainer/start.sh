@@ -10,6 +10,9 @@ export PATH="/opt/whisper/bin:$PATH"
 KEYFILE=/workspaces/.montage-key
 [ -f "$KEYFILE" ] || openssl rand -hex 8 > "$KEYFILE"
 export MONTAGE_KEY="$(cat "$KEYFILE")"
+# the look of this instance (emerald) and the name on the page
+export THEME=emerald
+export APP_TITLE="أخضر — أداة المونتاج"
 nohup node web/server.mjs > /tmp/montage-web.log 2>&1 &
 sleep 2
 echo "web on 7860 — key: $MONTAGE_KEY"

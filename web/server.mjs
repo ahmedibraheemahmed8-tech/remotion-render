@@ -15,6 +15,8 @@ const BUILD_FLAGS = (process.env.BUILD_FLAGS || '').trim().split(/\s+/).filter(B
 // Behind the proxy an instance lives under a prefix (/poetry), so the key cookie and the
 // post-cookie redirect have to stay inside that prefix instead of jumping to the root.
 const APP_BASE = (process.env.APP_BASE || '').replace(/\/$/, '');
+// Which look this instance wears: emerald (أخضر), amber (أصفر) or poetry (شعر).
+const THEME = process.env.THEME || 'emerald';
 const UPLOADS = path.join(ROOT, 'projects', 'uploads');
 fs.mkdirSync(UPLOADS, {recursive: true});
 // Direct-download shelf: a file dropped in this folder is served at /files/<name>?k=... as-is,
@@ -88,7 +90,83 @@ const locked = (res) => send(res, 401, 'text/html; charset=utf-8',
   '<body style="background:#0b1220;color:#e8eefc;font-family:system-ui;padding:40px;text-align:center">' +
   '<h2>اللينك ناقص</h2><p style="color:#9db0d0">افتح اللينك كامل بالكود اللي اتبعتلك.</p></body></html>');
 
-const html = () => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+const THEME_CSS = `
+/* ================= one server, three looks ================= */
+.wrap{display:flex;flex-direction:column}
+.head{order:1}#maincard{order:2}#outcard{order:3}#logcard{order:4}.sticky{order:5}
+
+/* ---------- أخضر: emerald ---------- */
+body[data-theme=emerald]{--bg:#04160f;--card:#0a2419;--line:#1b5138;--gold:#34e29b;--txt:#eafff4;--dim:#8fbfa8;--ok:#34e29b;--bad:#ff9a9a;--glow:rgba(52,226,155,.35);
+  background:radial-gradient(120% 80% at 80% -10%,#0a2f20 0%,#04160f 55%,#03110c 100%)}
+body[data-theme=emerald] .aura{opacity:.7;background:radial-gradient(40% 30% at 75% 8%,rgba(52,226,155,.22),transparent 70%),radial-gradient(35% 30% at 20% 85%,rgba(20,140,96,.22),transparent 70%)}
+body[data-theme=emerald] .wrap{max-width:760px}
+body[data-theme=emerald] h1{font-family:Cairo,system-ui;font-size:26px;letter-spacing:-.2px}
+body[data-theme=emerald] .card{border-radius:26px;border:1px solid #1b5138;background:linear-gradient(180deg,#0c2a1d,#081f15);box-shadow:0 18px 40px -26px #000}
+body[data-theme=emerald] .badge{background:#0e3524;color:#8affc9;border-radius:999px}
+body[data-theme=emerald] .step{background:#0b2a1c;border:1px solid #1b5138;border-radius:999px}
+body[data-theme=emerald] .step.on{background:#123f2b;border-color:#2f7f58;color:#d8ffe9}
+body[data-theme=emerald] .step.on b{background:#34e29b;color:#03160e}
+body[data-theme=emerald] .drop{border:1.5px solid #1b5138;border-radius:20px;background:#0a2519}
+body[data-theme=emerald] .drop:hover{border-color:#34e29b;background:#0c2e1f}
+body[data-theme=emerald] .drop-ico{color:#34e29b}
+body[data-theme=emerald] button#go{background:linear-gradient(180deg,#3ef0a6,#17b578);color:#04170f;border-radius:18px;font-weight:800;box-shadow:0 14px 30px -18px #34e29b}
+body[data-theme=emerald] .bar i{background:linear-gradient(90deg,#34e29b,#8affc9)}
+body[data-theme=emerald] .sticky{background:#071c13;border-top:1px solid #1b5138}
+body[data-theme=emerald] .btn{background:#34e29b;color:#04170f;border-radius:14px}
+body[data-theme=emerald] .btn.ghost{background:transparent;color:#8affc9;border:1px solid #1b5138}
+
+/* ---------- أصفر: warm amber ---------- */
+body[data-theme=amber]{--bg:#171006;--card:#221806;--line:#4b3614;--gold:#ffc23d;--txt:#fff5e1;--dim:#c8a86f;--ok:#ffc23d;--bad:#ff9a8b;--glow:rgba(255,194,61,.35);
+  background:linear-gradient(180deg,#1d1407,#120c04)}
+body[data-theme=amber] .aura{opacity:.8;background:radial-gradient(45% 35% at 50% -5%,rgba(255,194,61,.20),transparent 70%)}
+body[data-theme=amber] .wrap{max-width:700px}
+body[data-theme=amber] .head{text-align:center;order:1}
+body[data-theme=amber] #outcard{order:2}body[data-theme=amber] #maincard{order:3}body[data-theme=amber] #logcard{order:4}
+body[data-theme=amber] h1{font-family:'IBM Plex Sans Arabic',system-ui;font-size:22px;letter-spacing:.4px}
+body[data-theme=amber] .head:after{content:'';display:block;width:64px;height:2px;margin:14px auto 0;background:linear-gradient(90deg,transparent,#ffc23d,transparent)}
+body[data-theme=amber] .card{border-radius:10px;border:1px solid #4b3614;border-left:4px solid #ffc23d;background:#221806;box-shadow:none}
+body[data-theme=amber] .badge{background:transparent;border:1px solid #4b3614;color:#ffc23d;border-radius:6px;letter-spacing:.5px}
+body[data-theme=amber] .steps{justify-content:space-between}
+body[data-theme=amber] .step{background:transparent;border:0;padding:0;flex-direction:column;gap:5px;font-size:11px;color:#c8a86f}
+body[data-theme=amber] .step b{width:26px;height:26px;background:transparent;border:1.5px solid #4b3614;color:#c8a86f}
+body[data-theme=amber] .step.on{color:#fff5e1}
+body[data-theme=amber] .step.on b{border-color:#ffc23d;background:#ffc23d;color:#1b1206}
+body[data-theme=amber] .drop{border:1px solid #4b3614;border-radius:10px;background:#1b1305}
+body[data-theme=amber] .drop:hover{border-color:#ffc23d;background:#241a07}
+body[data-theme=amber] button#go{background:#ffc23d;color:#1b1206;border-radius:8px;font-weight:800;letter-spacing:.3px}
+body[data-theme=amber] .bar i{background:#ffc23d}
+body[data-theme=amber] .sticky{background:#1b1305;border-top:1px solid #4b3614}
+body[data-theme=amber] .btn{background:#ffc23d;color:#1b1206;border-radius:8px}
+body[data-theme=amber] .btn.ghost{background:transparent;color:#ffc23d;border:1px solid #4b3614}
+
+/* ---------- شعر: midnight and gold, Amiri ---------- */
+@font-face{font-family:'AmiriQ';src:url('/fonts/AmiriQuran-arabic.woff2') format('woff2');font-display:swap}
+body[data-theme=poetry]{--bg:#05070f;--card:#080d1c;--line:#1d2745;--gold:#d9b96a;--txt:#e9ecf5;--dim:#95a1c0;--ok:#d9b96a;--bad:#e2837a;--glow:rgba(217,185,106,.25);
+  background:radial-gradient(120% 90% at 50% -20%,#0d1530 0%,#05070f 60%,#03050b 100%)}
+body[data-theme=poetry] .aura{opacity:.6;background:radial-gradient(30% 22% at 50% 6%,rgba(217,185,106,.12),transparent 70%)}
+body[data-theme=poetry] .wrap{max-width:640px}
+body[data-theme=poetry] .head{text-align:center;padding:10px 0 4px}
+body[data-theme=poetry] h1{font-family:'AmiriQ',serif;font-size:31px;font-weight:400;letter-spacing:.6px;color:#f3e6c4}
+body[data-theme=poetry] .head:after{content:'';display:block;width:120px;height:1px;margin:16px auto 0;background:linear-gradient(90deg,transparent,#d9b96a,transparent)}
+body[data-theme=poetry] .card{border-radius:4px;border:1px solid #1d2745;background:rgba(9,14,28,.85);box-shadow:none;padding:20px 18px}
+body[data-theme=poetry] .badge{background:transparent;border:1px solid #2a3557;color:#d9b96a;border-radius:2px;letter-spacing:1px;font-size:12px}
+body[data-theme=poetry] .steps{flex-direction:column;align-items:flex-start;gap:6px}
+body[data-theme=poetry] .step{background:transparent;border:0;padding:2px 0;font-size:12.5px;color:#7f8bab}
+body[data-theme=poetry] .step b{width:auto;height:auto;background:transparent;color:#3d4869;font-size:11px}
+body[data-theme=poetry] .step.on{color:#e9ecf5}
+body[data-theme=poetry] .step.on b{color:#d9b96a;background:transparent;box-shadow:none}
+body[data-theme=poetry] .drop{border:1px dashed #2a3557;border-radius:3px;background:transparent}
+body[data-theme=poetry] .drop:hover{border-color:#d9b96a;background:rgba(217,185,106,.04)}
+body[data-theme=poetry] .drop-ico{color:#d9b96a;font-size:18px}
+body[data-theme=poetry] button#go{background:transparent;border:1px solid #d9b96a;color:#f3e6c4;border-radius:2px;font-family:'AmiriQ',serif;font-size:17px;letter-spacing:.5px}
+body[data-theme=poetry] button#go:hover{background:rgba(217,185,106,.10)}
+body[data-theme=poetry] .bar i{background:linear-gradient(90deg,#8a6f33,#d9b96a)}
+body[data-theme=poetry] .sticky{background:#070b18;border-top:1px solid #1d2745}
+body[data-theme=poetry] .btn{background:transparent;border:1px solid #d9b96a;color:#f3e6c4;border-radius:2px}
+body[data-theme=poetry] .btn.ghost{background:transparent;border:1px solid #1d2745;color:#95a1c0}
+`;
+
+const html = () => `<!doctype html><html lang="ar" dir="rtl" data-theme="${THEME}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1220"><title>${APP_TITLE}</title>
 <style>
 :root{--bg:#0b1220;--card:#121a2b;--line:#22314d;--gold:#f4d58d;--txt:#e8eefc;--dim:#9db0d0;--ok:#59d49a;--bad:#ff8b8b;--glow:rgba(244,213,141,.35)}
@@ -162,14 +240,14 @@ video{width:100%;border-radius:16px;margin-top:14px;background:#000;animation:ri
 .btn.ghost:hover{border-color:#3a5378}
 @media (min-width:640px){h1{font-size:26px}.sticky{justify-content:center}.sticky .btn{max-width:320px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body>
+</style><style>${THEME_CSS}</style></head><body>
 <div class="aura" aria-hidden="true"></div>
 <div class="wrap">
 <div class="head">
   <h1>${APP_TITLE}</h1>
   <p class="sub">${APP_SUB}</p>
 </div>
-<div class="card">
+<div class="card" id="maincard">
   <div class="badge" id="st">جاهز</div>
   <div class="steps" id="steps">
     <span class="step" data-i="0"><b>١</b>رفع</span>
@@ -202,7 +280,7 @@ video{width:100%;border-radius:16px;margin-top:14px;background:#000;animation:ri
   <div class="hint" id="hint"></div>
 </div>
 <div class="card outcard" id="outcard" hidden><div id="out"></div></div>
-<div class="card">
+<div class="card" id="logcard">
   <details><summary>تفاصيل التشغيل</summary><pre id="log">في انتظار الفيديو…</pre></details>
 </div>
 </div>
@@ -491,6 +569,14 @@ const server = http.createServer((req, res) => {
     return send(res, 200, 'text/html; charset=utf-8', html());
   }
   if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, 'application/json', JSON.stringify({ok: true, phase: state.phase}));
+  // the page's own fonts (each project carries public/fonts); no key needed, nothing private
+  if (req.method === 'GET' && url.pathname.startsWith('/fonts/')) {
+    const fname = path.basename(decodeURIComponent(url.pathname.slice('/fonts/'.length)));
+    return fs.readFile(path.join(ROOT, 'public', 'fonts', fname), (err, buf) => {
+      if (err) return send(res, 404, 'text/plain', 'not found');
+      send(res, 200, fname.endsWith('.css') ? 'text/css; charset=utf-8' : 'font/woff2', buf);
+    });
+  }
   if (req.method === 'GET' && url.pathname === '/status') return send(res, 200, 'application/json', JSON.stringify(state));
   if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/video') return serveVideo(req, res, false, url.searchParams.get('slug'));
   if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname === '/download') return serveVideo(req, res, true, url.searchParams.get('slug'));
