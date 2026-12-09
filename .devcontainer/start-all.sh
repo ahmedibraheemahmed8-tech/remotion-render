@@ -28,6 +28,10 @@ if [ -f yellow/package.json ]; then
       APP_TITLE="أصفر — أداة المونتاج" \
       nohup node web/server.mjs > /tmp/yellow-web.log 2>&1 & )
 fi
+# --- restore the poetry source from the codespace copy if a rebuild wiped poetry/ ---
+if [ ! -f poetry/package.json ] && [ -f /workspaces/.poetry-src.zip ]; then
+  mkdir -p poetry && unzip -qo /workspaces/.poetry-src.zip -d poetry
+fi
 # --- «شعر» (poetry) on 7862: same engine, poetry project + poetry build flags ---
 # The poetry project folder is NOT in this public repo (it stays in its own private repo);
 # it is unzipped onto the codespace at poetry/. web/server.mjs is copied from the root copy
