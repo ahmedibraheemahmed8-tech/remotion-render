@@ -8,6 +8,7 @@ const GREEN = {host: '127.0.0.1', port: Number(process.env.GREEN_PORT || 7860)};
 const ROUTES = [
   {prefix: '/yellow', target: {host: '127.0.0.1', port: Number(process.env.YELLOW_PORT || 7861)}},
   {prefix: '/poetry', target: {host: '127.0.0.1', port: Number(process.env.POETRY_PORT || 7862)}},
+  {prefix: '/chat', target: {host: '127.0.0.1', port: Number(process.env.CHAT_PORT || 7864)}},
 ];
 
 const server = http.createServer((req, res) => {

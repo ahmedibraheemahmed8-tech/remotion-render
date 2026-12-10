@@ -3,11 +3,12 @@
   "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
   "postCreateCommand": "bash .devcontainer/setup.sh",
   "postStartCommand": "bash .devcontainer/start-all.sh",
-  "forwardPorts": [7860, 7861, 7863, 3000],
+  "forwardPorts": [7860, 7861, 7862, 7863, 7864, 3000],
   "portsAttributes": {
     "7863": {"label": "Montage (green + yellow behind one link)", "onAutoForward": "openPreview", "visibility": "public"},
     "7860": {"label": "Montage green (direct)", "onAutoForward": "silent", "visibility": "public"},
     "7861": {"label": "Montage yellow (direct)", "onAutoForward": "silent", "visibility": "public"},
+    "7864": {"label": "Chat montage (شات)", "onAutoForward": "silent", "visibility": "public"},
     "3000": {"label": "Remotion Studio", "onAutoForward": "silent", "visibility": "public"}
   }
 }

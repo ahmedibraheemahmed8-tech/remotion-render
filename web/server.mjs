@@ -7,6 +7,69 @@ import {fileURLToPath} from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = process.env.PORT || 7860;
+// 'upload' = the three montage tools (green/yellow/poetry). 'chat' = the conversation front-end,
+// which runs the very same pipeline behind a chat: type a request, get an mp4.
+const MODE = process.env.APP_MODE || 'upload';
+// A phone upload is capped so one huge clip cannot fill the codespace disk.
+const MAX_UPLOAD = Number(process.env.MAX_UPLOAD_BYTES || 300 * 1024 * 1024);
+// One render at a time across every tool on the box: the chat refuses to start while another
+// instance is rendering, because two Chromium renders on two cores fight each other.
+const LOCK_FILE = process.env.RENDER_LOCK || path.join(ROOT, '.render.lock');
+const lockStatus = () => {
+  try {
+    const held = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8'));
+    if (!held || Date.now() - held.at > 30 * 60 * 1000) return {busy: false};
+    let alive = false;
+    try {
+      process.kill(held.pid, 0);
+      alive = true;
+    } catch (e) {
+      alive = false;
+    }
+    return alive && held.pid !== process.pid ? {busy: true, ...held} : {busy: false};
+  } catch (e) {
+    return {busy: false};
+  }
+};
+const takeLock = (slug) => {
+  try {
+    fs.writeFileSync(LOCK_FILE, JSON.stringify({pid: process.pid, slug, port: PORT, at: Date.now()}));
+  } catch (e) {}
+};
+const dropLock = () => {
+  try {
+    const held = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8'));
+    if (held && held.pid === process.pid) fs.unlinkSync(LOCK_FILE);
+  } catch (e) {}
+};
+// The chat modules are imported only by the chat instance: the montage tools run from copies of
+// this file that do not carry them, so the import stays lazy.
+let chatMods = null;
+const getChat = async () => {
+  if (!chatMods) {
+    chatMods = {page: await import('./chat-page.mjs'), core: await import('./chat-core.mjs')};
+  }
+  return chatMods;
+};
+const readJson = (req, limit = 512 * 1024) =>
+  new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', (c) => {
+      body += c.toString();
+      if (body.length > limit) {
+        req.destroy();
+        reject(new Error('too large'));
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(body || '{}'));
+      } catch (e) {
+        reject(e);
+      }
+    });
+    req.on('error', reject);
+  });
 // A third instance of the same engine (poetry) runs from this same file: the title, the
 // subtitle and the extra build flags come from the environment, so nothing forks.
 const APP_TITLE = process.env.APP_TITLE || 'أداة المونتاج';
@@ -428,6 +491,7 @@ const scheduleWipe = (ms, slug) => {
 
 const startJob = (inputPath, slug, scriptPath, srtPath) => {
   state = {phase: 'running', slug, log: [], progress: 4, startedAt: Date.now(), endedAt: null, outFile: null, scriptFile: scriptPath || null};
+  takeLock(slug);
   const args = ['scripts/build.mjs', '--input', inputPath, '--slug', slug, ...BUILD_FLAGS];
   if (srtPath && fs.existsSync(srtPath)) args.push('--srt', srtPath);
   else if (scriptPath && fs.existsSync(scriptPath)) args.push('--text-file', scriptPath);
@@ -442,6 +506,7 @@ const startJob = (inputPath, slug, scriptPath, srtPath) => {
   };
   p.stdout.on('data', push); p.stderr.on('data', push);
   p.on('close', (code) => {
+    dropLock();
     state.endedAt = Date.now();
     if (code === 0) {
       state.phase = 'done';
@@ -542,6 +607,130 @@ const saveFile = (req, res, wantName) => {
   ws.on('error', (e) => send(res, 500, 'application/json', JSON.stringify({error: e.message})));
 };
 
+// ---- chat mode -------------------------------------------------------------------------
+// The chat page posts here. The model answers, or it hands back a narration script which is
+// read out loud (free TTS), fed to the same build.mjs, and comes back as an mp4.
+const receiveClip = (req, res, url) => {
+  const raw = (url.searchParams.get('name') || 'clip.mp4').replace(/[^\w.\-]/g, '_');
+  const ext = (path.extname(raw) || '.mp4').toLowerCase();
+  const token = 'clip-' + Date.now().toString(36) + ext;
+  const dest = path.join(UPLOADS, token);
+  const ws = fs.createWriteStream(dest);
+  let bytes = 0;
+  let tooBig = false;
+  req.on('data', (chunk) => {
+    bytes += chunk.length;
+    if (bytes > MAX_UPLOAD && !tooBig) {
+      tooBig = true;
+      req.unpipe(ws);
+      ws.destroy();
+      try {
+        fs.unlinkSync(dest);
+      } catch (e) {}
+      send(res, 413, 'application/json; charset=utf-8', JSON.stringify({error: 'الملف أكبر من الحد المسموح'}));
+    }
+  });
+  req.pipe(ws);
+  ws.on('finish', () => {
+    if (tooBig) return;
+    send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ok: true, token, name: raw, bytes}));
+  });
+  ws.on('error', (e) => {
+    try {
+      fs.unlinkSync(dest);
+    } catch (err) {}
+    if (!res.headersSent) send(res, 500, 'application/json; charset=utf-8', JSON.stringify({error: e.message}));
+  });
+};
+
+// The narration mp3 the page plays back while the video renders.
+const serveVoice = (req, res, wantName) => {
+  const name = path.basename(String(wantName || ''));
+  const file = path.join(UPLOADS, name);
+  if (!name || name.startsWith('.') || !file.startsWith(UPLOADS + path.sep) || !fs.existsSync(file)) {
+    return send(res, 404, 'text/plain; charset=utf-8', 'مفيش صوت بالاسم ده');
+  }
+  const size = fs.statSync(file).size;
+  res.writeHead(200, {
+    'Content-Type': name.endsWith('.mp3') ? 'audio/mpeg' : 'audio/mp4',
+    'Content-Length': size,
+    'Cache-Control': 'no-store',
+    'Accept-Ranges': 'none',
+  });
+  if (req.method === 'HEAD') return res.end();
+  return fs.createReadStream(file).pipe(res);
+};
+
+const handleChat = async (req, res) => {
+  const reply = (payload, code = 200) => send(res, code, 'application/json; charset=utf-8', JSON.stringify(payload));
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return reply({error: 'الرسالة وصلت مش مفهومة — جرب تاني.'}, 400);
+  }
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  if (!messages.length) return reply({error: 'اكتب طلبك الأول.'}, 400);
+  const clipToken = typeof body.clip === 'string' ? path.basename(body.clip) : null;
+  const clipPath = clipToken && fs.existsSync(path.join(UPLOADS, clipToken)) ? path.join(UPLOADS, clipToken) : null;
+
+  const {core} = await getChat();
+  let order;
+  try {
+    order = await core.plan({history: messages, hasClip: Boolean(clipPath)});
+  } catch (e) {
+    console.log('chat model failed: ' + e.message);
+    return reply({error: 'الموديل المجاني مش بيرد دلوقتي — جرب تاني بعد لحظة.'});
+  }
+  if (order.action !== 'render') return reply({reply: order.reply, action: 'chat', model: order.model});
+
+  if (state.phase === 'running') {
+    return reply({reply: order.reply, action: 'chat', error: 'فيه فيديو شغال دلوقتي — استنى يخلص وبعدين اطلب التاني.'});
+  }
+  const held = lockStatus();
+  if (held.busy) {
+    return reply({
+      reply: order.reply,
+      action: 'chat',
+      error: 'أداة تانية بتعمل رندر دلوقتي — استنى دقيقة وجرب تاني.',
+    });
+  }
+
+  const id = 'chat' + Date.now().toString(36);
+  let inputPath = clipPath;
+  let scriptPath = null;
+  let voiceUrl = null;
+
+  if (!clipPath) {
+    const tts = await import('../scripts/tts.mjs');
+    const mp3 = path.join(UPLOADS, id + '.mp3');
+    try {
+      await tts.synthesize({text: order.script, outFile: mp3, voice: order.voice});
+    } catch (e) {
+      console.log('tts failed: ' + e.message);
+      return reply({reply: order.reply, action: 'chat', error: 'صوت التعليق مش راضي يتولد — جرب تاني.'});
+    }
+    scriptPath = path.join(UPLOADS, id + '.txt');
+    fs.writeFileSync(scriptPath, order.script, 'utf8');
+    inputPath = mp3;
+    voiceUrl = '/voice/' + id + '.mp3';
+  }
+
+  const slug = 'c' + Date.now().toString(36);
+  startJob(inputPath, slug, scriptPath, null);
+  return reply({
+    reply: order.reply,
+    action: 'render',
+    title: order.title,
+    script: order.script,
+    seconds: order.seconds,
+    slug,
+    started: true,
+    voiceUrl,
+    model: order.model,
+  });
+};
+
 // Opening the page starts from an empty slate: a finished or failed run is forgotten so nobody
 // ever sees a stale render as if it were theirs. A run that is still going stays visible.
 const forgetFinishedRun = () => {
@@ -550,7 +739,7 @@ const forgetFinishedRun = () => {
   }
 };
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   // CORS preflight for the shelf. A preflight never carries the key, so it is answered before the
   // key gate; it returns headers only, never a byte of the file.
@@ -563,6 +752,17 @@ const server = http.createServer((req, res) => {
     // remember the key so the short link keeps working
     res.writeHead(302, {'Set-Cookie': `${COOKIE}=${KEY}; Path=${APP_BASE || '/'}; Max-Age=2592000; SameSite=Lax`, Location: (APP_BASE || '') + '/'});
     return res.end();
+  }
+  if (MODE === 'chat') {
+    if (req.method === 'GET' && url.pathname === '/') {
+      const {page} = await getChat();
+      return send(res, 200, 'text/html; charset=utf-8', page.chatHtml({title: APP_TITLE, key: KEY}));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/clip') return receiveClip(req, res, url);
+    if (req.method === 'POST' && url.pathname === '/api/chat') return handleChat(req, res);
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/voice/')) {
+      return serveVoice(req, res, decodeURIComponent(url.pathname.slice('/voice/'.length)));
+    }
   }
   if (req.method === 'GET' && url.pathname === '/') {
     forgetFinishedRun();

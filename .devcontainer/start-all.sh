@@ -13,6 +13,21 @@ export PLAN_BASE_URL=https://api.groq.com/openai/v1
 export PLAN_API_KEY="$(cat "$HOME/.groq.key")"
 export PLAN_MODEL=openai/gpt-oss-120b
 export PLAN_FALLBACKS=qwen/qwen3.8-27b
+# the chat front-end: the same free model does the talking and the design decisions
+export CHAT_MODEL=openai/gpt-oss-120b
+export CHAT_FALLBACKS=qwen/qwen3.8-27b
+# one render at a time across every tool on the box (green, yellow, poetry, chat)
+export RENDER_LOCK=/workspaces/remotion-render/.render.lock
+
+# --- narration voice for the chat (free, no key): edge-tts, with gTTS as the fallback ---
+if [ -x /opt/whisper/bin/python3 ]; then
+  if ! /opt/whisper/bin/python3 -c 'import edge_tts' >/dev/null 2>&1; then
+    /opt/whisper/bin/pip install --quiet edge-tts gTTS >/tmp/tts-install.log 2>&1 || true
+  fi
+  if ! /opt/whisper/bin/python3 -c 'import gtts' >/dev/null 2>&1; then
+    /opt/whisper/bin/pip install --quiet gTTS >>/tmp/tts-install.log 2>&1 || true
+  fi
+fi
 
 # --- server (start.sh already does pkill + rm -rf out projects public/projects) ---
 bash .devcontainer/start.sh
@@ -49,11 +64,19 @@ if [ -f poetry/package.json ]; then
       nohup node web/server.mjs > /tmp/poetry-web.log 2>&1 & )
 fi
 pkill -f "devcontainer/proxy.mjs" 2>/dev/null
+# --- «شات» (chat) on 7864: same engine, same pipeline, conversation in front of it ---
+( PORT=7864 \
+    APP_MODE=chat \
+    MONTAGE_KEY="$(cat /workspaces/.montage-key 2>/dev/null)" \
+    APP_TITLE="شات المونتاج" \
+    FILES_DIR=/workspaces/remotion-render/files \
+    nohup node web/server.mjs > /tmp/chat-web.log 2>&1 & )
 nohup node .devcontainer/proxy.mjs > /tmp/proxy.log 2>&1 &
 sleep 3
 echo "yellow health: $(curl -s -o /dev/null -w '%{http_code}' http://localhost:7861/health)"
 echo "proxy  health: $(curl -s -o /dev/null -w '%{http_code}' http://localhost:7863/health)"
 echo "poetry health: $(curl -s -o /dev/null -w '%{http_code}' http://localhost:7862/health)"
+echo "chat   health: $(curl -s -o /dev/null -w '%{http_code}' http://localhost:7864/health)"
 
 # --- public tunnel: the github.dev forwarded URL is Private after a wake, so we use cloudflared ---
 pkill -f "cloudflared tunnel" 2>/dev/null
