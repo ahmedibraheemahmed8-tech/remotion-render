@@ -673,6 +673,10 @@ const handleChat = async (req, res) => {
   if (!messages.length) return reply({error: 'اكتب طلبك الأول.'}, 400);
   const clipToken = typeof body.clip === 'string' ? path.basename(body.clip) : null;
   const clipPath = clipToken && fs.existsSync(path.join(UPLOADS, clipToken)) ? path.join(UPLOADS, clipToken) : null;
+  // an optional corrected transcript: when it is there the engine uses these exact lines
+  // (one scene per line) instead of its own speech recognition
+  const srtToken = typeof body.srt === 'string' ? path.basename(body.srt) : null;
+  const srtPath = srtToken && fs.existsSync(path.join(UPLOADS, srtToken)) ? path.join(UPLOADS, srtToken) : null;
 
   const {core} = await getChat();
   let order;
@@ -717,7 +721,7 @@ const handleChat = async (req, res) => {
   }
 
   const slug = 'c' + Date.now().toString(36);
-  startJob(inputPath, slug, scriptPath, null);
+  startJob(inputPath, slug, scriptPath, srtPath);
   return reply({
     reply: order.reply,
     action: 'render',
