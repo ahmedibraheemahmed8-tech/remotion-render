@@ -19,7 +19,7 @@ export RENDER_LOCK=/workspaces/remotion-render/.render.lock
 # stop only the process whose environment says PORT=7864 (the chat instance)
 stopped=0
 for p in /proc/[0-9]*; do
-  if grep -qa '^PORT=7864$' "$p/environ" 2>/dev/null; then
+  if tr '\0' '\n' < "$p/environ" 2>/dev/null | grep -qx 'PORT=7864'; then
     pid="${p#/proc/}"
     kill "$pid" 2>/dev/null && { echo "stopped chat pid $pid"; stopped=1; }
   fi
