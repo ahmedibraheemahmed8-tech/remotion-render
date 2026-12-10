@@ -84,3 +84,19 @@ node scripts/build.mjs --input clip.mp4 [--slug name] [--no-render]
   clean Arabic for the on-screen copy.
 - `--stt-model` / `--stt-provider` — default `openai/whisper-large-v3` on Groq.
 - `--plan-model` — default `nvidia/nemotron-3-ultra-550b-a55b:free`.
+
+## «شات» — the same engine behind a conversation (port 7864)
+
+`APP_MODE=chat node web/server.mjs` serves one page: type a request in Arabic and it either
+answers or starts a render; attach a clip from the phone and it montages that clip's own audio.
+
+- The model (Groq free tier, `openai/gpt-oss-120b`, fallback `qwen/qwen3.8-27b`) returns
+  `{reply, action, title, script, voice}` — see `web/chat-core.mjs` for the brief it follows.
+- No clip: the script is read out loud by `scripts/tts.mjs` (edge-tts, Egyptian Arabic voices,
+  gTTS as fallback), and the mp3 is the build input, with the script as `--text-file`.
+- With a clip: the clip is the input and its own audio track is what comes out (no TTS).
+- Either way it calls the same `scripts/build.mjs`, so the style, the scene library and the
+  render are identical to أخضر. The result is served at `/download?slug=<slug>`.
+- `POST /api/clip` (raw body) uploads, `POST /api/chat` ({messages, clip}) plans, `/status`
+  reports, `/voice/<name>.mp3` plays the narration back.
+- One render at a time across every tool on the box: `RENDER_LOCK` names a shared lock file.
